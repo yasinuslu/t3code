@@ -100,6 +100,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "ctrl+alt+p", command: "rightPanel.togglePullRequest" },
   // Orchestrator V2 has no Agents surface; subagents live in the thread details panel.
   { key: "ctrl+alt+a", command: "threadPanel.toggle" },
+  { key: "mod+alt+e", command: "rightPanel.toggleMaximized" },
   { key: "mod+shift+b", command: "threadPanel.toggle", when: "!terminalFocus" },
   { key: "mod+t", command: "rightPanel.new", when: "rightPanelOpen && !terminalFocus" },
   { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
