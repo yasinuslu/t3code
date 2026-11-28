@@ -45,6 +45,9 @@ function evaluate(node: KeybindingWhenNode | undefined, context: Record<string, 
 const INTENDED_OVERLAPS: ReadonlyArray<readonly [string, string]> = [
   // While the model picker is open, Mod+1..9 picks a model instead of jumping to a thread.
   ["thread.jump.", "modelPicker.jump."],
+  // In a focused terminal on a Mac, Cmd+Shift+[ / ] cycles terminals instead of threads.
+  ["thread.previous", "terminal.previous"],
+  ["thread.next", "terminal.next"],
 ];
 
 /** Contexts that never hold together, so rules split by them do not collide. */
