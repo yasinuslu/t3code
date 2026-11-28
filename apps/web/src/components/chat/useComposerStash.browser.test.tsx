@@ -80,7 +80,13 @@ it("keeps the draft when stashing while a pasted image is still compressing", as
   const mod = isMacPlatform(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
   await act(() => {
     window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "s", ...mod, bubbles: true, cancelable: true }),
+      new KeyboardEvent("keydown", {
+      key: "s",
+      ...mod,
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
     );
   });
 
@@ -198,7 +204,13 @@ function queuedEditInput(
 function pressStashShortcut() {
   const mod = isMacPlatform(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
   window.dispatchEvent(
-    new KeyboardEvent("keydown", { key: "s", ...mod, bubbles: true, cancelable: true }),
+    new KeyboardEvent("keydown", {
+      key: "s",
+      ...mod,
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
   );
 }
 
