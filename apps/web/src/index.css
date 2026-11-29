@@ -2786,8 +2786,8 @@ body:has(.home-overlay) [data-workspace-titlebar-controls]:not(.home-overlay *) 
 
   /* The sidebar drawer is a sheet below the floating header controls' layer; while it
      is open those controls belong to the page behind it. */
-  body:has([data-slot="sidebar"][data-mobile="true"]) [data-workspace-titlebar-controls],
-  body:has([data-slot="sidebar"][data-mobile="true"]) [data-sidebar-control] {
+  body:has([data-slot="sidebar"][data-mobile="true"][data-open]) [data-workspace-titlebar-controls],
+  body:has([data-slot="sidebar"][data-mobile="true"][data-open]) [data-sidebar-control] {
     visibility: hidden;
   }
 
