@@ -823,6 +823,7 @@ describe("sidebar thread card layout", () => {
           "terminals",
           "subagents",
           "pullRequest",
+          "previewLinks",
           "issues",
         ],
         keep: ["middle", "bottom"],
