@@ -79,7 +79,7 @@ export const definition = defineSourceControl({
     headRepositoryNameWithOwner
       ? `git clone --single-branch --branch ${shellWord(headBranch)} https://gitcode.com/${headRepositoryNameWithOwner}.git t3code-pr-${number}`
       : null,
-  authorProfileUrl: (login, repositoryUrl) => {
+  authorProfileUrl: ({ login }, repositoryUrl) => {
     try {
       return `${new URL(repositoryUrl).origin}/${encodeURIComponent(login)}`;
     } catch {
