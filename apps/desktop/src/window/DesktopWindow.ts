@@ -856,6 +856,7 @@ export const make = Effect.gen(function* () {
             window: ownerWindow,
             template: menuTemplate,
             ...(params.frame ? { frame: params.frame } : {}),
+            source: Option.some(params.menuSourceType),
           }),
         );
       });
