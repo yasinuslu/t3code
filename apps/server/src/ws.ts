@@ -3830,6 +3830,15 @@ export const layerWsRpc = (
         [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),
         [WS_METHODS.previewLinksStatus]: (input) => previewLinkStatus.status(input),
         [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
+        // A locked connection cannot steer the preview theme of another profile's thread.
+        [WS_METHODS.subscribeHtmlPreviewTheme]: ({ threadId, theme }) =>
+          Stream.unwrap(
+            isThreadVisible(threadId).pipe(
+              Effect.map((visible) =>
+                visible ? threadViewers.watchPreviewTheme(threadId, theme) : Stream.never,
+              ),
+            ),
+          ),
         [WS_METHODS.deviceConfigure]: (input) => deviceService.configure(input),
         [WS_METHODS.deviceTestHost]: (input) => deviceService.testHost(input),
         [WS_METHODS.deviceEasAccount]: (input) => deviceService.easAccount(input),
