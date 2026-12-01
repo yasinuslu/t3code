@@ -474,6 +474,7 @@ it("leaves the stash and focus alone on Mod+S while a dialog or context menu is 
     const event = new KeyboardEvent("keydown", {
       key: "s",
       ...mod,
+      altKey: true,
       bubbles: true,
       cancelable: true,
     });

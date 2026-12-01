@@ -292,14 +292,14 @@ describe("add surface launcher", () => {
       const menuPromise = showContextMenuFallback([{ id: "pin", label: "Pin thread" }]);
       await expect.element(page.getByRole("menuitem", { name: "Pin thread" })).toBeVisible();
 
-      await userEvent.keyboard("f");
+      await userEvent.keyboard("{Alt>}f{/Alt}");
       expect(await pressModT()).toBe(false);
       expect(onAddFiles).not.toHaveBeenCalled();
       expect(page.getByRole("menuitem", { name: /Files/ }).query()).toBeNull();
 
       await userEvent.keyboard("{Escape}");
       await expect(menuPromise).resolves.toBeNull();
-      await userEvent.keyboard("f");
+      await userEvent.keyboard("{Alt>}f{/Alt}");
       expect(onAddFiles).toHaveBeenCalledTimes(1);
     } finally {
       dismissContextMenu(false);
@@ -335,7 +335,7 @@ describe("add surface launcher", () => {
       expect(menu.element().contains(document.activeElement)).toBe(true);
     });
 
-    await userEvent.keyboard("f");
+    await userEvent.keyboard("{Alt>}f{/Alt}");
     await vi.waitFor(() => {
       expect(onAddFiles).toHaveBeenCalledTimes(1);
     });
