@@ -171,7 +171,14 @@ it("holding a digit key toggles its option once", async () => {
   const consumed = [false, true, true].map(
     (repeat) =>
       !focused.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "1", repeat, bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", {
+          key: "1",
+          code: "Digit1",
+          altKey: true,
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
       ),
   );
 
