@@ -15,6 +15,7 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   buildClaudeCapabilitiesProbeQueryOptions,
   checkClaudeCodeProfiles,
+  checkClaudeProviderStatus,
   probeClaudeCapabilities,
   probeClaudeWorkspaceSnapshot,
   spawnClaudeProbeThroughLauncher,
@@ -226,4 +227,59 @@ it.effect("keeps the probe subprocess alive while gateway model discovery can fi
     yield* TestClock.adjust("3 seconds");
     assert.equal(abortSignal?.aborted, true);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "marks CLAUDE_CODE_OAUTH_TOKEN without probe limits as oauthToken without unsupported while API keys stay unsupported",
+  () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const dir = yield* fileSystem.makeTempDirectoryScoped();
+      const fakeClaude = `${dir}/claude`;
+      yield* fileSystem.writeFileString(fakeClaude, "#!/bin/sh\necho '2.1.333 (Claude Code)'\n");
+      yield* fileSystem.chmod(fakeClaude, 0o755);
+      const settings = yield* decodeClaudeSettings({ binaryPath: fakeClaude });
+      const env = { PATH: (yield* HostProcess.Environment).PATH, HOME: dir };
+
+      const oauthStatus = yield* checkClaudeProviderStatus(
+        settings,
+        () =>
+          Effect.succeed({
+            email: undefined,
+            subscriptionType: undefined,
+            tokenSource: "CLAUDE_CODE_OAUTH_TOKEN",
+            apiKeySource: undefined,
+            apiProvider: "firstParty",
+            slashCommands: [],
+            usage: { rate_limits_available: false, rate_limits: null },
+            usageCheckedAt: "2026-12-02T10:00:00.000Z",
+          }),
+        env,
+        dir,
+      );
+      assert.strictEqual(oauthStatus.status, "ready");
+      assert.strictEqual(oauthStatus.auth.type, "oauthToken");
+      assert.strictEqual(oauthStatus.auth.label, "Claude OAuth Token");
+      assert.strictEqual(oauthStatus.usageLimits, undefined);
+
+      const apiKeyStatus = yield* checkClaudeProviderStatus(
+        settings,
+        () =>
+          Effect.succeed({
+            email: undefined,
+            subscriptionType: undefined,
+            tokenSource: "none",
+            apiKeySource: "ANTHROPIC_API_KEY",
+            apiProvider: "firstParty",
+            slashCommands: [],
+            usage: { rate_limits_available: false, rate_limits: null },
+            usageCheckedAt: "2026-12-02T10:00:00.000Z",
+          }),
+        env,
+        dir,
+      );
+      assert.strictEqual(apiKeyStatus.status, "ready");
+      assert.strictEqual(apiKeyStatus.auth.type, "apiKey");
+      assert.strictEqual(apiKeyStatus.usageLimits?.unavailable?.reason, "unsupported");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
