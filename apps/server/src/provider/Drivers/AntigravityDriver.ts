@@ -6,8 +6,11 @@ import {
   ProviderSetupError,
   RuntimeMode,
   type ServerProvider,
+  type ServerProviderUsageLimits,
   settingsSecretLiteral,
 } from "@t3tools/contracts";
+import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 import {
   createProviderVersionAdvisory,
   makeManualOnlyProviderMaintenanceCapabilities,
@@ -23,6 +26,8 @@ import {
 } from "@t3tools/shared/nodeRuntime";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -31,6 +36,7 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -47,6 +53,7 @@ import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
 import * as AntigravityUsage from "./AntigravityUsage.ts";
+import { antigravityUsageToLimits } from "../antigravityUsageLimits.ts";
 import {
   antigravityAuthConfigIssue,
   antigravityAuthLabel,
@@ -109,6 +116,10 @@ const decodeRememberedRuntimeModes = Schema.decodeUnknownOption(RememberedRuntim
 const encodeRememberedRuntimeModes = Schema.encodeSync(RememberedRuntimeModes);
 const REFRESH_FAILED =
   "Could not refresh Antigravity models. The previous model list is unchanged.";
+const USAGE_READ_TIMEOUT = "30 seconds";
+const USAGE_OUTPUT_MAX_BYTES = 256 * 1024;
+// A limits page refreshes often and each read launches the agent; its numbers move slowly.
+const USAGE_REUSE_MS = 60_000;
 const PYTHON_SOCKS_REQUIRED = "python-socks is required to use a SOCKS proxy";
 
 const INSTALLING_PHASES: ReadonlySet<ProviderInstallState["phase"]> = new Set([
@@ -331,15 +342,25 @@ export const AntigravityDriver: ProviderDriver<
     const resolveMaintenance = managedRuntimeState.pipe(
       Effect.map((state) => antigravityMaintenanceCapabilities(state, updateManagedRuntime)),
     );
+    // The health check never reads quota, so every snapshot carries the last limits read instead.
+    const lastUsage = yield* Ref.make<
+      { readonly readAt: number; readonly limits: ServerProviderUsageLimits } | undefined
+    >(undefined);
     const classifyModels = (draft: ServerProviderDraft) =>
-      Effect.all([currentCatalog, managedRuntimeState, updateChecksEnabled]).pipe(
-        Effect.map(([catalog, state, checksEnabled]) =>
-          withVersionAdvisory(
+      Effect.all([
+        currentCatalog,
+        managedRuntimeState,
+        updateChecksEnabled,
+        Ref.get(lastUsage),
+      ]).pipe(
+        Effect.map(([catalog, state, checksEnabled, usage]) => {
+          const snapshot = withVersionAdvisory(
             stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog)),
             checksEnabled ? state : undefined,
             updateManagedRuntime,
-          ),
-        ),
+          );
+          return usage ? { ...snapshot, usageLimits: usage.limits } : snapshot;
+        }),
       );
 
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
@@ -674,6 +695,63 @@ export const AntigravityDriver: ProviderDriver<
       codeLogin,
     });
 
+    // `agy -p /usage` is the agent's own quota-free read of the signed-in account's buckets.
+    const readUsageOutput = Effect.gen(function* () {
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-antigravity-usage-" });
+      const { spawn } = yield* prepareSpawn(cwd, processEnvironment);
+      // Signed out, the agent starts a sign-in and waits; without a display it only prints the link.
+      const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = spawn.env ?? {};
+      const child = yield* spawner.spawn(
+        ChildProcess.make(spawn.command, ["-p", "/usage", "--output-format", "json"], {
+          cwd,
+          env,
+          extendEnv: false,
+          shell: false,
+          stdin: "ignore",
+        }),
+      );
+      const [stdout] = yield* Effect.all(
+        [
+          collectUint8StreamText({ stream: child.stdout, maxBytes: USAGE_OUTPUT_MAX_BYTES }),
+          Stream.runDrain(child.stderr),
+          child.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      return stdout.text;
+    }).pipe(Effect.scoped, Effect.timeoutOption(USAGE_READ_TIMEOUT));
+    const checkUsageLimits: Effect.Effect<ServerProvider["usageLimits"]> = Effect.gen(function* () {
+      // Keys and Vertex bill by use and have no subscription quota to show.
+      if (auth.authMethod !== "oauth-personal") return undefined;
+      const now = yield* Clock.currentTimeMillis;
+      const previous = yield* Ref.get(lastUsage);
+      if (previous && now - previous.readAt < USAGE_REUSE_MS) return previous.limits;
+      const checkedAt = DateTime.formatIso(yield* DateTime.now);
+      const output = yield* readUsageOutput;
+      const models = (yield* provider.snapshot.getSnapshot).models;
+      const limits = Option.isSome(output)
+        ? antigravityUsageToLimits({ output: output.value, models, checkedAt })
+        : undefined;
+      if (limits === undefined) {
+        // A signed-out agent prints a sign-in prompt and waits, so only a provider that has
+        // reported before shows a failed read.
+        return previous
+          ? makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" })
+          : undefined;
+      }
+      yield* Ref.set(lastUsage, { readAt: now, limits });
+      return limits;
+    }).pipe(
+      Effect.catchCause(() =>
+        Effect.gen(function* () {
+          const checkedAt = DateTime.formatIso(yield* DateTime.now);
+          return (yield* Ref.get(lastUsage))
+            ? makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" })
+            : undefined;
+        }),
+      ),
+    );
+
     // The probe must not spawn. The agent is a PyInstaller one-file bundle
     // that unpacks about 1 GB per launch, and the health check runs every
     // minute.
@@ -774,6 +852,7 @@ export const AntigravityDriver: ProviderDriver<
         ),
       ),
       probe,
+      checkUsageLimits,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>
