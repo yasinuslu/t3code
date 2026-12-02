@@ -154,8 +154,10 @@ export function parseDiskTicks(text: string): ReadonlyMap<string, number> {
     // major minor name, then reads (4 fields), writes (4), in flight, io_ticks.
     const fields = line.trim().split(/\s+/);
     const value = Number(fields[12]);
-    if (fields[2] !== undefined && fields[12] !== undefined && Number.isFinite(value)) {
-      ticks.set(fields[2], value);
+    const name = fields[2];
+    // Loop, RAM and zram devices can be busy while the disks holding the project are idle.
+    if (name !== undefined && !/^(loop|ram|zram)\d/.test(name) && Number.isFinite(value)) {
+      ticks.set(name, value);
     }
   }
   return ticks;
@@ -167,10 +169,8 @@ interface DiskReading {
 }
 
 /** Share of the time between two readings that the busiest block device had I/O in flight. */
-function diskBusyBetween(before: DiskReading | null, after: DiskReading): number | null {
-  if (before === null || after.at <= before.at || after.at - before.at > DISK_SAMPLE_MAX_AGE_MS) {
-    return null;
-  }
+function diskBusyBetween(before: DiskReading | undefined, after: DiskReading): number | null {
+  if (before === undefined || after.at <= before.at) return null;
   let busiest: number | null = null;
   for (const [device, ticks] of after.ticks) {
     const earlier = before.ticks.get(device);
@@ -345,7 +345,7 @@ const EPISODE_GAP_MS = 30_000;
 const MAX_UNREAD_PRESSURE_SAMPLES = 6;
 const HEAVIEST_AGENT_COUNT = 3;
 const CPU_SAMPLE_MAX_AGE_MS = 30_000;
-const DISK_SAMPLE_MAX_AGE_MS = 30_000;
+const DISK_WINDOW_MS = 30_000;
 
 /** Up to about an eighth coarser, so ordinary growth does not push an update every sample. */
 export function roundCoarsely(bytes: number): number {
@@ -397,7 +397,7 @@ const make = Effect.fn("makeHostResources")(function* () {
   const lastSampledAt = yield* Ref.make<number | null>(null);
   const unreadSamples = yield* Ref.make({ memory: 0, cpu: 0, io: 0, disk: 0 });
   const lastHostCpu = yield* Ref.make<CpuReading | null>(null);
-  const lastDisks = yield* Ref.make<DiskReading | null>(null);
+  const recentDisks = yield* Ref.make<ReadonlyArray<DiskReading>>([]);
   const lastAgentCpu = yield* Ref.make<{
     readonly at: number;
     readonly usage: ReadonlyMap<string, number>;
@@ -556,30 +556,34 @@ const make = Effect.fn("makeHostResources")(function* () {
       cpuIdle = cpuIdleBetween(earlier, hostCpu);
     }
     yield* Ref.set(lastHostCpu, hostCpu);
-    // PSI also counts waits no disk is busy with, so a level it would raise is checked against
-    // how busy the disks are. Unreadable stats leave PSI alone to decide.
+    // PSI also counts waits no disk is busy with, so a level it would raise is checked against how
+    // busy the disks were over the last half minute, which spans the bursts of a periodic writer.
+    // Unreadable stats leave PSI alone to decide.
     const ioFull = psiAverage(ioPsi, "full", "avg60");
+    const readDisks = Effect.gen(function* () {
+      const text = linux ? yield* readFile("/proc/diskstats") : "";
+      return text === ""
+        ? null
+        : ({
+            ticks: parseDiskTicks(text),
+            at: yield* Clock.currentTimeMillis,
+          } satisfies DiskReading);
+    });
+    const disks = yield* readDisks;
     let diskBusy: number | null = null;
-    if (linux && ioFull !== null && grade(previous.io, ioFull, 10, 30) !== "none") {
-      const readDisks = Effect.gen(function* () {
-        const text = yield* readFile("/proc/diskstats");
-        return text === ""
-          ? null
-          : ({
-              ticks: parseDiskTicks(text),
-              at: yield* Clock.currentTimeMillis,
-            } satisfies DiskReading);
-      });
-      const disks = yield* readDisks;
-      if (disks !== null) {
-        diskBusy = diskBusyBetween(yield* Ref.get(lastDisks), disks);
-        yield* Ref.set(lastDisks, disks);
-        if (diskBusy === null) {
-          // No recent reading to compare with: take a second one now.
-          yield* Effect.sleep("200 millis");
-          const later = yield* readDisks;
-          diskBusy = later === null ? null : diskBusyBetween(disks, later);
-          if (later !== null) yield* Ref.set(lastDisks, later);
+    if (disks !== null) {
+      const history = (yield* Ref.get(recentDisks)).filter(
+        (reading) => disks.at - reading.at <= DISK_WINDOW_MS,
+      );
+      yield* Ref.set(recentDisks, [...history, disks]);
+      diskBusy = diskBusyBetween(history[0], disks);
+      if (diskBusy === null && ioFull !== null && grade(previous.io, ioFull, 10, 30) !== "none") {
+        // No earlier reading to compare with, as on the first sample: take a second one now.
+        yield* Effect.sleep("200 millis");
+        const later = yield* readDisks;
+        if (later !== null) {
+          diskBusy = diskBusyBetween(disks, later);
+          yield* Ref.update(recentDisks, (readings) => [...readings, later]);
         }
       }
     }
