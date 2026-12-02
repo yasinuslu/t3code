@@ -1596,7 +1596,7 @@ it("keeps an edited queued message open when moving it to the stash fails", asyn
   await editor.click();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
   await insertText("Send this version instead");
-  await userEvent.keyboard("{ControlOrMeta>}s{/ControlOrMeta}");
+  await userEvent.keyboard("{ControlOrMeta>}{Alt>}s{/Alt}{/ControlOrMeta}");
   await vi.waitFor(() =>
     expect(dispatchedCommands().some((command) => command.type === "queued-run.cancel")).toBe(true),
   );

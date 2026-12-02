@@ -308,7 +308,13 @@ it("stashes the side chat's prompt, not the main one, from a popup its composer 
   search.focus();
   await expect.element(search).toHaveFocus();
   const mod = isMacPlatform(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
-  const event = new KeyboardEvent("keydown", { key: "s", ...mod, bubbles: true, cancelable: true });
+  const event = new KeyboardEvent("keydown", {
+    key: "s",
+    ...mod,
+    altKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
   await act(() => {
     search.dispatchEvent(event);
   });
@@ -815,7 +821,7 @@ it("leaves the stash and focus alone on Mod+S while a dialog or context menu is 
   });
 });
 
-it("leaves the composer draft alone on Mod+S while a file editor outside the composer has focus", async () => {
+it("leaves the composer draft alone on Mod+Alt+S while a file editor outside the composer has focus", async () => {
   const target = DraftId.make("stash-outside-editor");
   using _draft = {
     [Symbol.dispose]: () => useComposerDraftStore.getState().clearComposerContent(target),
@@ -840,6 +846,7 @@ it("leaves the composer draft alone on Mod+S while a file editor outside the com
   const event = new KeyboardEvent("keydown", {
     key: "s",
     ...mod,
+    altKey: true,
     bubbles: true,
     cancelable: true,
     composed: true,
