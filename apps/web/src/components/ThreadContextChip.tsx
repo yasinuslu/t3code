@@ -159,8 +159,8 @@ export function ThreadContextChip(props: {
             }
             aria-label={
               status
-                ? gt("Thread, {title}, {status}", { title, status: status.label })
-                : gt("Thread, {title}", { title })
+                ? gt`Thread, ${{ title }}, ${{ status: status.label }}`
+                : gt`Thread, ${{ title }}`
             }
             data-markdown-copy={props.copyMarkdown}
             className={cn("no-underline", !shell && !metadata && "text-muted-foreground")}
