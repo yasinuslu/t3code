@@ -2134,10 +2134,10 @@ export function summarizeT3ToolCalls(
       const count = selected.length;
       label = done
         ? resolve(
-            msg`${plural({ count }, { one: "Showed a component", other: part`Showed ${{ count }} components` })}`,
+            msg`${plural({ count }, { "=1": "Showed a component", other: part`Showed ${{ count }} components` })}`,
           )
         : resolve(
-            msg`${plural({ count }, { one: "Tried to show a component", other: part`Tried to show ${{ count }} components` })}`,
+            msg`${plural({ count }, { "=1": "Tried to show a component", other: part`Tried to show ${{ count }} components` })}`,
           );
       break;
     }

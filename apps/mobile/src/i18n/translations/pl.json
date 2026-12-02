@@ -2702,22 +2702,22 @@
       }
     ]
   ],
-  "a056bd8a72dd4aa3": [
+  "80b701fa24150072": [
     [
       "count",
       "plural",
       {
-        "one": "Showed a component",
+        "=1": "Showed a component",
         "other": ["Showed ", ["count"], " components"]
       }
     ]
   ],
-  "1b779607c7e907b4": [
+  "a04114b4bbf343c4": [
     [
       "count",
       "plural",
       {
-        "one": "Tried to show a component",
+        "=1": "Tried to show a component",
         "other": ["Tried to show ", ["count"], " components"]
       }
     ]
