@@ -273,6 +273,7 @@ const quiet: HostResources.PressureSample = {
   darwinMemoryLevel: null,
   cpuSome: 0,
   ioFull: 0,
+  diskBusy: null,
   loadPerCpu: null,
   cpuIdle: null,
   diskFreeBytes: 500 * GiB,
@@ -286,6 +287,7 @@ const unread: HostResources.PressureSample = {
   darwinMemoryLevel: null,
   cpuSome: null,
   ioFull: null,
+  diskBusy: null,
   loadPerCpu: null,
   cpuIdle: null,
   diskFreeBytes: null,
@@ -303,6 +305,21 @@ describe("pressure levels", () => {
     expect(HostResources.psiAverage(text, "some", "avg10")).toBe(12.5);
     expect(HostResources.psiAverage(text, "full", "avg60")).toBe(1);
     expect(HostResources.psiAverage("", "full", "avg10")).toBeNull();
+  });
+
+  it("reads each device's io_ticks from /proc/diskstats", () => {
+    const text = [
+      "   8       0 sda 100 0 800 50 200 0 1600 90 0 1234 140 0 0 0 0 0 0",
+      " 259       0 nvme0n1 5 0 40 1 6 0 48 2 1 77 3",
+      "garbage",
+      "",
+    ].join("\n");
+    expect(HostResources.parseDiskTicks(text)).toEqual(
+      new Map([
+        ["sda", 1234],
+        ["nvme0n1", 77],
+      ]),
+    );
   });
 
   it("keeps small agents listed while rounding large ones coarsely", () => {
@@ -426,6 +443,36 @@ describe("pressure levels", () => {
       previous: {},
       sample: { ...quiet, ioFull: 12 },
       expected: { io: "elevated" },
+    },
+    {
+      name: "storage stalling every task while a disk is saturated",
+      previous: {},
+      sample: { ...quiet, ioFull: 45, diskBusy: 0.95 },
+      expected: { io: "severe" },
+    },
+    {
+      name: "a stall PSI counts while the disks sit idle, as on a quiet ZFS host",
+      previous: {},
+      sample: { ...quiet, ioFull: 70, diskBusy: 0.01 },
+      expected: {},
+    },
+    {
+      name: "an I/O warning whose disks went idle",
+      previous: { io: "severe" },
+      sample: { ...quiet, ioFull: 70, diskBusy: 0.02 },
+      expected: {},
+    },
+    {
+      name: "an I/O warning whose disks are still moderately busy",
+      previous: { io: "elevated" },
+      sample: { ...quiet, ioFull: 12, diskBusy: 0.1 },
+      expected: { io: "elevated" },
+    },
+    {
+      name: "a disk only moderately busy before any warning",
+      previous: {},
+      sample: { ...quiet, ioFull: 12, diskBusy: 0.1 },
+      expected: {},
     },
     {
       name: "a disk under 20 GiB free",
@@ -578,6 +625,39 @@ describe("HostResources pressure on Linux", () => {
       yield* TestClock.adjust("5 seconds");
       expect((yield* readPressure).cpu).toBe("none");
     }).pipe(Effect.provide(pressured(unlimitedCgroup))),
+  );
+
+  const stalledIo = {
+    "/proc/pressure/cpu": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],
+    "/proc/pressure/io": ["some avg10=70.00 avg60=70.00\nfull avg10=70.00 avg60=68.00\n"],
+  };
+  const diskstats = (ticks: ReadonlyArray<number>) => ({
+    "/proc/diskstats": ticks.map((tick) => `259 0 nvme0n1 5 0 40 1 6 0 48 2 0 ${tick} 3\n`),
+  });
+
+  it.effect("ignores I/O stalls PSI reports while no disk does anything", () =>
+    Effect.gen(function* () {
+      setup(0);
+      expect((yield* readPressure).io).toBe("none");
+      yield* TestClock.adjust("5 seconds");
+      expect((yield* readPressure).io).toBe("none");
+    }).pipe(Effect.provide(pressured({ ...stalledIo, ...diskstats([1000, 1001, 1030, 1060]) }))),
+  );
+
+  it.effect("keeps the I/O warning while a disk is saturated", () =>
+    Effect.gen(function* () {
+      setup(0);
+      expect((yield* readPressure).io).toBe("severe");
+      yield* TestClock.adjust("5 seconds");
+      expect((yield* readPressure).io).toBe("severe");
+    }).pipe(Effect.provide(pressured({ ...stalledIo, ...diskstats([1000, 1190, 5000, 9800]) }))),
+  );
+
+  it.effect("trusts PSI where the kernel offers no disk stats", () =>
+    Effect.gen(function* () {
+      setup(0);
+      expect((yield* readPressure).io).toBe("severe");
+    }).pipe(Effect.provide(pressured(stalledIo))),
   );
 
   // A 2-CPU limit on an 8-CPU host: /proc/stat is the host's and stays mostly idle.
