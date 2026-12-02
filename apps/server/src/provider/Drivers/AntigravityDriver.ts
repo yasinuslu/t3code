@@ -362,19 +362,6 @@ export const AntigravityDriver: ProviderDriver<
     const resolveMaintenance = managedRuntimeState.pipe(
       Effect.map((state) => antigravityMaintenanceCapabilities(state, updateManagedRuntime)),
     );
-    const cachedUsage =
-      cachedStatus?.instanceId === instanceId &&
-      cachedStatus.driver === DRIVER &&
-      cachedStatus.auth.type === auth.authMethod &&
-      cachedStatus.usageLimits &&
-      !cachedStatus.usageLimits.unavailable &&
-      cachedStatus.usageLimits.windows.length > 0
-        ? { readAt: null, limits: cachedStatus.usageLimits }
-        : undefined;
-    // The health check never reads quota, so every snapshot carries the last limits read instead.
-    const lastUsage = yield* Ref.make<
-      { readonly readAt: number | null; readonly limits: ServerProviderUsageLimits } | undefined
-    >(cachedUsage);
     const tokenEmail =
       auth.authMethod === "oauth-personal"
         ? usageAccess.pipe(
@@ -388,6 +375,29 @@ export const AntigravityDriver: ProviderDriver<
             ),
           )
         : Effect.undefined;
+    // A cached quota is kept only for the same account and only for windows not yet reset.
+    const startupEmail = (yield* tokenEmail)?.toLowerCase();
+    const startupMs = yield* Clock.currentTimeMillis;
+    const cachedEmail = cachedStatus?.auth.email?.toLowerCase();
+    const cachedWindows =
+      cachedStatus?.instanceId === instanceId &&
+      cachedStatus.driver === DRIVER &&
+      cachedStatus.auth.type === auth.authMethod &&
+      (!startupEmail || !cachedEmail || startupEmail === cachedEmail) &&
+      cachedStatus.usageLimits &&
+      !cachedStatus.usageLimits.unavailable
+        ? cachedStatus.usageLimits.windows.filter(
+            (window) => window.resetsAt === undefined || Date.parse(window.resetsAt) > startupMs,
+          )
+        : [];
+    const cachedUsage =
+      cachedStatus?.usageLimits && cachedWindows.length > 0
+        ? { readAt: null, limits: { ...cachedStatus.usageLimits, windows: cachedWindows } }
+        : undefined;
+    // The health check never reads quota, so every snapshot carries the last limits read instead.
+    const lastUsage = yield* Ref.make<
+      { readonly readAt: number | null; readonly limits: ServerProviderUsageLimits } | undefined
+    >(cachedUsage);
     const classifyModels = (draft: ServerProviderDraft) =>
       Effect.all([
         currentCatalog,

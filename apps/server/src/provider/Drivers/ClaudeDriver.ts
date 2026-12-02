@@ -286,10 +286,30 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       cachedStatus?.instanceId === instanceId &&
       cachedStatus.driver === DRIVER_KIND &&
       cachedStatus.auth.status === "authenticated" &&
-      cachedStatus.auth.type !== "apiKey"
+      cachedStatus.auth.type === "oauthToken"
         ? activeUsageLimits(cachedStatus.usageLimits, createdAtMs)
         : undefined;
-    const lastLiveUsage = yield* Ref.make<ServerProviderUsageLimits | undefined>(seededLiveUsage);
+    // Remembered limits belong to one account; a different signed-in email drops them.
+    const lastLiveUsage = yield* Ref.make<
+      { readonly limits: ServerProviderUsageLimits; readonly email: string | undefined } | undefined
+    >(
+      seededLiveUsage
+        ? { limits: seededLiveUsage, email: cachedStatus?.auth.email?.toLowerCase() }
+        : undefined,
+    );
+    const rememberUsage = (limits: ServerProviderUsageLimits, email: string | undefined) =>
+      Ref.set(lastLiveUsage, { limits, email: email?.toLowerCase() });
+    const recallUsage = Effect.fn("ClaudeDriver.recallUsage")(function* (
+      email: string | undefined,
+    ) {
+      const remembered = yield* Ref.get(lastLiveUsage);
+      if (!remembered) return undefined;
+      if (email && remembered.email && email.toLowerCase() !== remembered.email) {
+        yield* Ref.set(lastLiveUsage, undefined);
+        return undefined;
+      }
+      return activeUsageLimits(remembered.limits, yield* Clock.currentTimeMillis);
+    });
     const lastRateLimitPingAt = yield* Ref.make<number | undefined>(undefined);
     const orchestrationAdapter = yield* createClaudeAdapterV2(
       {
@@ -304,15 +324,11 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         scopedLimitNames,
         onUsageLimits: Effect.fn("ClaudeDriver.onUsageLimits")(function* (update) {
           const current = yield* snapshot.getSnapshot;
-          const hasActiveLimits =
-            current.usageLimits !== undefined &&
-            !current.usageLimits.unavailable &&
-            current.usageLimits.windows.length > 0;
-          if (hasActiveLimits || current.auth.type !== "oauthToken") {
+          if (current.auth.type !== "oauthToken") {
             yield* snapshot.applyUsageLimits(update);
           } else {
-            const nowMs = yield* Clock.currentTimeMillis;
-            const previous = activeUsageLimits(yield* Ref.get(lastLiveUsage), nowMs);
+            // Rebuilt from unexpired windows, so a window past its reset drops out.
+            const previous = yield* recallUsage(current.auth.email);
             const merged = new Map(previous?.windows.map((window) => [window.id, window] as const));
             for (const window of update.windows) {
               const existing = merged.get(window.id);
@@ -339,7 +355,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
             !next.usageLimits.unavailable &&
             next.usageLimits.windows.length > 0
           ) {
-            yield* Ref.set(lastLiveUsage, next.usageLimits);
+            yield* rememberUsage(next.usageLimits, next.auth.email);
           }
         }),
         onCommandsChanged,
@@ -531,12 +547,11 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
                 !provider.usageLimits.unavailable &&
                 provider.usageLimits.windows.length > 0
               ) {
-                yield* Ref.set(lastLiveUsage, provider.usageLimits);
+                yield* rememberUsage(provider.usageLimits, provider.auth.email);
                 return provider;
               }
               if (provider.usageLimits === undefined && provider.auth.type === "oauthToken") {
-                const nowMs = yield* Clock.currentTimeMillis;
-                const remembered = activeUsageLimits(yield* Ref.get(lastLiveUsage), nowMs);
+                const remembered = yield* recallUsage(provider.auth.email);
                 return remembered ? { ...provider, usageLimits: remembered } : provider;
               }
               return provider;
@@ -608,7 +623,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       }
       if (oauthToken && !capabilities.usage.rate_limits_available) {
         const nowMs = yield* Clock.currentTimeMillis;
-        const remembered = activeUsageLimits(yield* Ref.get(lastLiveUsage), nowMs);
+        const remembered = yield* recallUsage(email);
         const lastPing = yield* Ref.get(lastRateLimitPingAt);
         if (remembered || (lastPing !== undefined && nowMs - lastPing < RATE_LIMIT_PING_MIN_MS)) {
           return { usageLimits: remembered, ...(auth ? { auth } : {}) };
@@ -622,16 +637,13 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           yield* Ref.get(scopedLimitNames),
           checkedAt,
         );
-        if (pinged) yield* Ref.set(lastLiveUsage, pinged);
+        if (pinged) yield* rememberUsage(pinged, email);
         return { usageLimits: pinged, ...(auth ? { auth } : {}) };
       }
       const usageLimits = yield* recordClaudeUsageResponse(scopedLimitNames, {
         response: capabilities.usage,
         checkedAt: capabilities.usageCheckedAt ?? checkedAt,
       });
-      if (!usageLimits.unavailable && usageLimits.windows.length > 0) {
-        yield* Ref.set(lastLiveUsage, usageLimits);
-      }
       // Reset credits need Claude's sign-in token, which T3 reads only with usage access.
       const resetCredits =
         usesSavedOAuth && !usageLimits.unavailable && version && (yield* usageAccess)
