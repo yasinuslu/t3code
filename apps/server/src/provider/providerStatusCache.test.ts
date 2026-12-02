@@ -208,4 +208,26 @@ it.layer(NodeServices.layer)("providerStatusCache", (it) => {
       fallbackCodex,
     );
   });
+
+  it("preserves cached usageLimits across server boot hydration", () => {
+    const usageLimits = {
+      checkedAt: "2026-04-10T12:00:00.000Z",
+      windows: [
+        {
+          id: "seven_day",
+          kind: "weekly" as const,
+          label: "Weekly",
+          usedPercent: 30,
+          windowDurationMins: 10080,
+          resetsAt: "2026-04-17T12:00:00.000Z",
+        },
+      ],
+    };
+    const cached = makeProvider(CODEX_DRIVER, { usageLimits });
+    const fallback = makeProvider(CODEX_DRIVER);
+    assert.deepStrictEqual(
+      hydrateCachedProvider({ cachedProvider: cached, fallbackProvider: fallback }).usageLimits,
+      usageLimits,
+    );
+  });
 });

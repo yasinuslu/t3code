@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { claudeRateLimitEventToUpdate, claudeUsageResponseToLimits } from "./claudeUsageLimits.ts";
+import {
+  claudeRateLimitEventToUpdate,
+  claudeRateLimitEventsToLimits,
+  claudeUsageResponseToLimits,
+} from "./claudeUsageLimits.ts";
 
 const checkedAt = "2026-07-18T10:00:00.000Z";
 const noNames = { overageIncluded: undefined } as const;
@@ -283,5 +287,120 @@ describe("claudeRateLimitEventToUpdate", () => {
         },
       ],
     });
+  });
+
+  it("extracts windows from unifiedWindows when top-level utilization is omitted", () => {
+    expect(
+      claudeRateLimitEventToUpdate(
+        {
+          status: "allowed",
+          rateLimitType: "seven_day",
+          resetsAt: 1_796_482_800,
+          unifiedWindows: {
+            seven_day: { utilization: 0.3, resetsAt: 1_796_482_800, status: "allowed" },
+            five_hour: { utilization: 0.12, resetsAt: 1_796_400_000, status: "allowed" },
+          },
+        } as never,
+        noNames,
+      ),
+    ).toEqual({
+      windows: [
+        {
+          id: "seven_day",
+          kind: "weekly",
+          label: "Weekly",
+          usedPercent: 30,
+          windowDurationMins: 10080,
+          resetsAt: "2026-12-05T15:00:00.000Z",
+        },
+        {
+          id: "five_hour",
+          kind: "session",
+          label: "Session",
+          usedPercent: 12,
+          windowDurationMins: 300,
+          resetsAt: "2026-12-04T16:00:00.000Z",
+        },
+      ],
+    });
+  });
+
+  it("deduplicates matching unifiedWindows and top-level utilization windows", () => {
+    expect(
+      claudeRateLimitEventToUpdate(
+        {
+          status: "allowed_warning",
+          rateLimitType: "seven_day",
+          utilization: 0.52,
+          resetsAt: 1_796_482_800,
+          unifiedWindows: {
+            seven_day: { utilization: 0.52, resetsAt: 1_796_482_800, status: "allowed_warning" },
+          },
+        } as never,
+        noNames,
+      ),
+    ).toEqual({
+      windows: [
+        {
+          id: "seven_day",
+          kind: "weekly",
+          label: "Weekly",
+          usedPercent: 52,
+          windowDurationMins: 10080,
+          resetsAt: "2026-12-05T15:00:00.000Z",
+        },
+      ],
+    });
+  });
+
+  it("maps seven_day_overage_included inside unifiedWindows when probed name is known", () => {
+    const event = {
+      status: "allowed",
+      unifiedWindows: {
+        seven_day_overage_included: { utilization: 0.25, resetsAt: 1_796_482_800 },
+      },
+    } as never;
+    expect(claudeRateLimitEventToUpdate(event, noNames)).toBeUndefined();
+    expect(claudeRateLimitEventToUpdate(event, { overageIncluded: "Fable" })).toEqual({
+      windows: [
+        {
+          id: "seven_day_fable",
+          kind: "weekly",
+          label: "Weekly · Fable",
+          usedPercent: 25,
+          windowDurationMins: 10080,
+          resetsAt: "2026-12-05T15:00:00.000Z",
+        },
+      ],
+    });
+  });
+});
+
+describe("claudeRateLimitEventsToLimits", () => {
+  it("keeps the latest reading of each window from a ping's events", () => {
+    const limits = claudeRateLimitEventsToLimits(
+      [
+        { status: "allowed", rateLimitType: "seven_day", utilization: 0.01 },
+        {
+          status: "allowed",
+          rateLimitType: "seven_day",
+          unifiedWindows: {
+            seven_day: { utilization: 0.02, resetsAt: 1_796_482_800, status: "allowed" },
+          },
+        },
+      ] as never,
+      noNames,
+      "2026-12-02T10:00:00.000Z",
+    );
+    expect(limits?.checkedAt).toBe("2026-12-02T10:00:00.000Z");
+    expect(limits?.windows.map((window) => [window.id, window.usedPercent])).toEqual([
+      ["seven_day", 2],
+    ]);
+  });
+
+  it("returns nothing when no event names a known window", () => {
+    expect(
+      claudeRateLimitEventsToLimits([{ status: "allowed" }] as never, noNames, "now"),
+    ).toBeUndefined();
   });
 });

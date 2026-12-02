@@ -1,7 +1,13 @@
-import { ClaudeSettings, ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
+import {
+  ClaudeSettings,
+  ProviderDriverKind,
+  type ServerProvider,
+  type ServerProviderUsageLimits,
+} from "@t3tools/contracts";
 import type { SlashCommand as ClaudeSlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import * as Cache from "effect/Cache";
 import type * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -30,19 +36,26 @@ import {
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
-import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
+import {
+  claudeRateLimitEventsToLimits,
+  makeClaudeScopedLimitNames,
+  recordClaudeUsageResponse,
+} from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
   checkClaudeCodeProfiles,
   checkClaudeProviderStatus,
   claudeSlashCommands,
+  isClaudeOauthTokenCapabilities,
   makeClaudeWorkspaceCatalog,
   makePendingClaudeProvider,
+  pingClaudeRateLimits,
   probeClaudeCapabilities,
   probeClaudeWorkspaceSnapshot,
   type ClaudeCapabilitiesProbe,
 } from "../ClaudeProvider.ts";
+import { readProviderStatusCache, resolveProviderStatusCachePath } from "../providerStatusCache.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import {
@@ -91,6 +104,22 @@ const withoutUsage = (capabilities: ClaudeCapabilitiesProbe): ClaudeCapabilities
   delete result.usage;
   return result;
 };
+
+// Opening Limits refreshes usage, so the ping for a token sign-in with no live data is throttled.
+const RATE_LIMIT_PING_MIN_MS = 15 * 60_000;
+
+function activeUsageLimits(
+  limits: ServerProviderUsageLimits | undefined,
+  nowMs: number,
+): ServerProviderUsageLimits | undefined {
+  if (!limits || limits.unavailable) return undefined;
+  const windows = limits.windows.filter((window) => {
+    if (window.resetsAt === undefined) return true;
+    const resetsAt = Date.parse(window.resetsAt);
+    return !Number.isFinite(resetsAt) || resetsAt > nowMs;
+  });
+  return windows.length > 0 ? { ...limits, windows } : undefined;
+}
 
 export type ClaudeDriverEnv =
   | ClaudeAdapterV2DriverEnv
@@ -244,6 +273,44 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     // Retain reports until the registry subscribes; end its listener on teardown.
     const workspaceRescans = yield* Queue.unbounded<string, Cause.Done>();
     yield* Effect.addFinalizer(() => Queue.end(workspaceRescans));
+    const cachedStatus = yield* resolveProviderStatusCachePath({
+      cacheDir: host.paths.providerStatusCacheDir,
+      instanceId,
+    }).pipe(
+      Effect.flatMap(readProviderStatusCache),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const createdAtMs = yield* Clock.currentTimeMillis;
+    const seededLiveUsage =
+      cachedStatus?.instanceId === instanceId &&
+      cachedStatus.driver === DRIVER_KIND &&
+      cachedStatus.auth.status === "authenticated" &&
+      cachedStatus.auth.type === "oauthToken"
+        ? activeUsageLimits(cachedStatus.usageLimits, createdAtMs)
+        : undefined;
+    // Remembered limits belong to one account; a different signed-in email drops them.
+    const lastLiveUsage = yield* Ref.make<
+      { readonly limits: ServerProviderUsageLimits; readonly email: string | undefined } | undefined
+    >(
+      seededLiveUsage
+        ? { limits: seededLiveUsage, email: cachedStatus?.auth.email?.toLowerCase() }
+        : undefined,
+    );
+    const rememberUsage = (limits: ServerProviderUsageLimits, email: string | undefined) =>
+      Ref.set(lastLiveUsage, { limits, email: email?.toLowerCase() });
+    const recallUsage = Effect.fn("ClaudeDriver.recallUsage")(function* (
+      email: string | undefined,
+    ) {
+      const remembered = yield* Ref.get(lastLiveUsage);
+      if (!remembered) return undefined;
+      if (email && remembered.email && email.toLowerCase() !== remembered.email) {
+        yield* Ref.set(lastLiveUsage, undefined);
+        return undefined;
+      }
+      return activeUsageLimits(remembered.limits, yield* Clock.currentTimeMillis);
+    });
+    const lastRateLimitPingAt = yield* Ref.make<number | undefined>(undefined);
     const orchestrationAdapter = yield* createClaudeAdapterV2(
       {
         instanceId,
@@ -255,7 +322,42 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       },
       {
         scopedLimitNames,
-        onUsageLimits: (update) => snapshot.applyUsageLimits(update),
+        onUsageLimits: Effect.fn("ClaudeDriver.onUsageLimits")(function* (update) {
+          const current = yield* snapshot.getSnapshot;
+          if (current.auth.type !== "oauthToken") {
+            yield* snapshot.applyUsageLimits(update);
+          } else {
+            // Rebuilt from unexpired windows, so a window past its reset drops out.
+            const previous = yield* recallUsage(current.auth.email);
+            const merged = new Map(previous?.windows.map((window) => [window.id, window] as const));
+            for (const window of update.windows) {
+              const existing = merged.get(window.id);
+              merged.set(window.id, {
+                ...window,
+                ...(window.resetsAt === undefined && existing?.resetsAt !== undefined
+                  ? { resetsAt: existing.resetsAt }
+                  : {}),
+                ...(window.windowDurationMins === undefined &&
+                existing?.windowDurationMins !== undefined
+                  ? { windowDurationMins: existing.windowDurationMins }
+                  : {}),
+              });
+            }
+            yield* snapshot.applyUsageLimits({
+              ...update,
+              windows: [...merged.values()],
+              complete: true,
+            });
+          }
+          const next = yield* snapshot.getSnapshot;
+          if (
+            next.usageLimits &&
+            !next.usageLimits.unavailable &&
+            next.usageLimits.windows.length > 0
+          ) {
+            yield* rememberUsage(next.usageLimits, next.auth.email);
+          }
+        }),
         onCommandsChanged,
         ...(configDirResolver ? { configDirResolver } : {}),
         transcriptSearchConfigDirs: codeProfiles.claudeConfigDirs.pipe(
@@ -284,10 +386,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       modelRoutes.route,
     );
 
-    // The organization ID comes from Claude's sign-in file, which T3 reads only with usage access.
-    const readOrganizationId = usageAccess.pipe(
+    // Account metadata comes from Claude's sign-in file, which T3 reads only with usage access.
+    const readOauthAccount = usageAccess.pipe(
       Effect.flatMap((allowed) =>
-        allowed ? ClaudeResetCredits.readClaudeOrganizationId(accountConfigPath) : Effect.undefined,
+        allowed ? ClaudeResetCredits.readClaudeOauthAccount(accountConfigPath) : Effect.undefined,
       ),
     );
     // Per-instance capabilities cache: keyed on binary + resolved HOME so
@@ -298,12 +400,22 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       () =>
         probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
           Effect.flatMap((capabilities) =>
-            readOrganizationId.pipe(
-              Effect.map((workspaceId) => ({
-                _tag: "fresh" as const,
-                capabilities:
-                  workspaceId === undefined ? capabilities : { ...capabilities, workspaceId },
-              })),
+            readOauthAccount.pipe(
+              Effect.map((oauthAccount) => {
+                const workspaceId = oauthAccount?.organizationUuid?.trim() || undefined;
+                const accountEmail =
+                  capabilities.email === undefined && isClaudeOauthTokenCapabilities(capabilities)
+                    ? oauthAccount?.emailAddress?.trim() || undefined
+                    : undefined;
+                return {
+                  _tag: "fresh" as const,
+                  capabilities: {
+                    ...capabilities,
+                    ...(accountEmail !== undefined ? { email: accountEmail } : {}),
+                    ...(workspaceId !== undefined ? { workspaceId } : {}),
+                  },
+                };
+              }),
             ),
           ),
           Effect.tap(({ capabilities }) =>
@@ -317,9 +429,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               Effect.flatMap((capabilities) =>
                 capabilities === undefined
                   ? Effect.fail(error)
-                  : readOrganizationId.pipe(
-                      Effect.flatMap((workspaceId) =>
-                        workspaceId === capabilities.workspaceId
+                  : readOauthAccount.pipe(
+                      Effect.flatMap((oauthAccount) =>
+                        (oauthAccount?.organizationUuid?.trim() || undefined) ===
+                        capabilities.workspaceId
                           ? Effect.succeed({
                               _tag: "fallback" as const,
                               capabilities: withoutUsage(capabilities),
@@ -423,6 +536,27 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               : Effect.void,
           ),
           Effect.map(stampIdentity),
+          Effect.flatMap((provider) =>
+            Effect.gen(function* () {
+              if (provider.auth.status === "unauthenticated" || provider.auth.type === "apiKey") {
+                yield* Ref.set(lastLiveUsage, undefined);
+                return provider;
+              }
+              if (
+                provider.usageLimits &&
+                !provider.usageLimits.unavailable &&
+                provider.usageLimits.windows.length > 0
+              ) {
+                yield* rememberUsage(provider.usageLimits, provider.auth.email);
+                return provider;
+              }
+              if (provider.usageLimits === undefined && provider.auth.type === "oauthToken") {
+                const remembered = yield* recallUsage(provider.auth.email);
+                return remembered ? { ...provider, usageLimits: remembered } : provider;
+              }
+              return provider;
+            }),
+          ),
           Effect.flatMap(attachCodeProfiles),
         ),
       ),
@@ -449,27 +583,36 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
       }
       const capabilities = probed.success;
+      const oauthToken = isClaudeOauthTokenCapabilities(capabilities);
       const usesSavedOAuth =
         Boolean(capabilities.subscriptionType) &&
         !capabilities.apiKeySource &&
         !processEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim();
-      const workspaceId = usesSavedOAuth ? yield* readOrganizationId : undefined;
+      const oauthAccount =
+        !capabilities.apiKeySource && (usesSavedOAuth || oauthToken)
+          ? yield* readOauthAccount
+          : undefined;
+      const workspaceId = oauthAccount?.organizationUuid?.trim() || undefined;
+      const email =
+        capabilities.email ??
+        (oauthToken ? oauthAccount?.emailAddress?.trim() || undefined : undefined);
       const auth =
-        capabilities.email || workspaceId
+        email || workspaceId
           ? {
-              ...(capabilities.email ? { email: capabilities.email } : {}),
+              ...(email ? { email } : {}),
               ...(workspaceId ? { workspaceId } : {}),
             }
           : undefined;
       const switchedAccount =
-        (capabilities.email !== undefined &&
+        (email !== undefined &&
           current?.auth.email !== undefined &&
-          capabilities.email.toLowerCase() !== current.auth.email.toLowerCase()) ||
+          email.toLowerCase() !== current.auth.email.toLowerCase()) ||
         (workspaceId !== undefined &&
           current?.auth.workspaceId !== undefined &&
           workspaceId !== current.auth.workspaceId);
       if (switchedAccount) {
         yield* Ref.set(lastGoodCapabilities, undefined);
+        yield* Ref.set(lastLiveUsage, undefined);
         yield* Cache.invalidateAll(capabilitiesProbeCache);
       }
       if (!capabilities.usage) {
@@ -477,6 +620,25 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
           usageLimits: makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" }),
           ...(auth ? { auth } : {}),
         };
+      }
+      if (oauthToken && !capabilities.usage.rate_limits_available) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const remembered = yield* recallUsage(email);
+        const lastPing = yield* Ref.get(lastRateLimitPingAt);
+        if (remembered || (lastPing !== undefined && nowMs - lastPing < RATE_LIMIT_PING_MIN_MS)) {
+          return { usageLimits: remembered, ...(auth ? { auth } : {}) };
+        }
+        yield* Ref.set(lastRateLimitPingAt, nowMs);
+        const events = yield* pingClaudeRateLimits(effectiveConfig, processEnv, stateDir).pipe(
+          Effect.orElseSucceed(() => []),
+        );
+        const pinged = claudeRateLimitEventsToLimits(
+          events,
+          yield* Ref.get(scopedLimitNames),
+          checkedAt,
+        );
+        if (pinged) yield* rememberUsage(pinged, email);
+        return { usageLimits: pinged, ...(auth ? { auth } : {}) };
       }
       const usageLimits = yield* recordClaudeUsageResponse(scopedLimitNames, {
         response: capabilities.usage,

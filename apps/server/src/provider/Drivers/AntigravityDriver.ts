@@ -114,6 +114,25 @@ const RememberedRuntimeModes = Schema.fromJsonString(
 );
 const decodeRememberedRuntimeModes = Schema.decodeUnknownOption(RememberedRuntimeModes);
 const encodeRememberedRuntimeModes = Schema.encodeSync(RememberedRuntimeModes);
+const AntigravityTokenEmail = Schema.Struct({
+  id_token_email: Schema.optional(Schema.String),
+});
+const decodeAntigravityTokenEmail = Schema.decodeUnknownOption(
+  Schema.fromJsonString(AntigravityTokenEmail),
+);
+
+const readAntigravityTokenEmail = Effect.fn("readAntigravityTokenEmail")(function* (
+  profileDirectory: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const filePath = path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token");
+  const contents = yield* fileSystem.readFileString(filePath).pipe(Effect.orElseSucceed(() => ""));
+  if (!contents) return undefined;
+  const decoded = decodeAntigravityTokenEmail(contents);
+  const email = Option.isSome(decoded) ? decoded.value.id_token_email?.trim() : undefined;
+  return email || undefined;
+});
 const REFRESH_FAILED =
   "Could not refresh Antigravity models. The previous model list is unchanged.";
 const USAGE_READ_TIMEOUT = "30 seconds";
@@ -207,6 +226,7 @@ export const AntigravityDriver: ProviderDriver<
     accentColor,
     environment,
     enabled,
+    usageAccess = Effect.succeed(false),
     config,
   }) {
     const digest = yield* Digest.Digest;
@@ -342,24 +362,61 @@ export const AntigravityDriver: ProviderDriver<
     const resolveMaintenance = managedRuntimeState.pipe(
       Effect.map((state) => antigravityMaintenanceCapabilities(state, updateManagedRuntime)),
     );
+    const tokenEmail =
+      auth.authMethod === "oauth-personal"
+        ? usageAccess.pipe(
+            Effect.flatMap((allowed) =>
+              allowed
+                ? readAntigravityTokenEmail(profileDirectory).pipe(
+                    Effect.provideService(FileSystem.FileSystem, fileSystem),
+                    Effect.provideService(Path.Path, path),
+                  )
+                : Effect.undefined,
+            ),
+          )
+        : Effect.undefined;
+    // A cached quota is kept only for the same account and only for windows not yet reset.
+    const startupEmail = (yield* tokenEmail)?.toLowerCase();
+    const startupMs = yield* Clock.currentTimeMillis;
+    const cachedEmail = cachedStatus?.auth.email?.toLowerCase();
+    const cachedWindows =
+      cachedStatus?.instanceId === instanceId &&
+      cachedStatus.driver === DRIVER &&
+      cachedStatus.auth.type === auth.authMethod &&
+      (!startupEmail || !cachedEmail || startupEmail === cachedEmail) &&
+      cachedStatus.usageLimits &&
+      !cachedStatus.usageLimits.unavailable
+        ? cachedStatus.usageLimits.windows.filter(
+            (window) => window.resetsAt === undefined || Date.parse(window.resetsAt) > startupMs,
+          )
+        : [];
+    const cachedUsage =
+      cachedStatus?.usageLimits && cachedWindows.length > 0
+        ? { readAt: null, limits: { ...cachedStatus.usageLimits, windows: cachedWindows } }
+        : undefined;
     // The health check never reads quota, so every snapshot carries the last limits read instead.
     const lastUsage = yield* Ref.make<
-      { readonly readAt: number; readonly limits: ServerProviderUsageLimits } | undefined
-    >(undefined);
+      { readonly readAt: number | null; readonly limits: ServerProviderUsageLimits } | undefined
+    >(cachedUsage);
     const classifyModels = (draft: ServerProviderDraft) =>
       Effect.all([
         currentCatalog,
         managedRuntimeState,
         updateChecksEnabled,
         Ref.get(lastUsage),
+        tokenEmail,
       ]).pipe(
-        Effect.map(([catalog, state, checksEnabled, usage]) => {
+        Effect.map(([catalog, state, checksEnabled, usage, email]) => {
           const snapshot = withVersionAdvisory(
             stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog)),
             checksEnabled ? state : undefined,
             updateManagedRuntime,
           );
-          return usage ? { ...snapshot, usageLimits: usage.limits } : snapshot;
+          const withEmail =
+            email && snapshot.auth.status === "authenticated" && !snapshot.auth.email
+              ? { ...snapshot, auth: { ...snapshot.auth, email } }
+              : snapshot;
+          return usage ? { ...withEmail, usageLimits: usage.limits } : withEmail;
         }),
       );
 
@@ -725,7 +782,9 @@ export const AntigravityDriver: ProviderDriver<
       if (auth.authMethod !== "oauth-personal") return undefined;
       const now = yield* Clock.currentTimeMillis;
       const previous = yield* Ref.get(lastUsage);
-      if (previous && now - previous.readAt < USAGE_REUSE_MS) return previous.limits;
+      if (previous && previous.readAt !== null && now - previous.readAt < USAGE_REUSE_MS) {
+        return previous.limits;
+      }
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
       const output = yield* readUsageOutput;
       const models = (yield* provider.snapshot.getSnapshot).models;

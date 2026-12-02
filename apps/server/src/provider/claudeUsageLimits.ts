@@ -163,24 +163,72 @@ function makeWindow(
   };
 }
 
+function claudeWindowFromStream(
+  type: string,
+  utilization: number,
+  resetsAtSeconds: number | undefined,
+  names: ClaudeScopedLimitNames,
+): ServerProviderUsageWindow | undefined {
+  const usedPercent = utilization * 100;
+  const resetsAt = isoFromEpochSeconds(resetsAtSeconds);
+  if (type in WINDOWS) {
+    return makeWindow(type, usedPercent, resetsAt);
+  }
+  if (type === OVERAGE_INCLUDED_EVENT_TYPE && names.overageIncluded) {
+    return scopedWindow(names.overageIncluded, usedPercent, resetsAt);
+  }
+  return undefined;
+}
+
 /** Stream utilization is 0-1. Drop unnamed overage buckets until probed to avoid unreconcilable rows. */
 export function claudeRateLimitEventToUpdate(
   info: SDKRateLimitInfo,
   names: ClaudeScopedLimitNames,
 ): ProviderUsageLimitsUpdate | undefined {
+  const windowsById = new Map<string, ServerProviderUsageWindow>();
+  const unifiedWindows = (info as { readonly unifiedWindows?: unknown }).unifiedWindows;
+  if (
+    typeof unifiedWindows === "object" &&
+    unifiedWindows !== null &&
+    !Array.isArray(unifiedWindows)
+  ) {
+    for (const [windowType, raw] of Object.entries(unifiedWindows)) {
+      if (typeof raw !== "object" || raw === null) continue;
+      const entry = raw as { readonly utilization?: unknown; readonly resetsAt?: unknown };
+      if (typeof entry.utilization !== "number" || !Number.isFinite(entry.utilization)) continue;
+      const resetsAtSeconds =
+        typeof entry.resetsAt === "number"
+          ? entry.resetsAt
+          : windowType === info.rateLimitType
+            ? info.resetsAt
+            : undefined;
+      const window = claudeWindowFromStream(windowType, entry.utilization, resetsAtSeconds, names);
+      if (window) windowsById.set(window.id, window);
+    }
+  }
   const type: string | undefined = info.rateLimitType;
-  if (!type || typeof info.utilization !== "number") {
-    return undefined;
+  if (type && typeof info.utilization === "number" && Number.isFinite(info.utilization)) {
+    const window = claudeWindowFromStream(type, info.utilization, info.resetsAt, names);
+    if (window && !windowsById.has(window.id)) {
+      windowsById.set(window.id, window);
+    }
   }
-  const usedPercent = info.utilization * 100;
-  const resetsAt = isoFromEpochSeconds(info.resetsAt);
-  if (type in WINDOWS) {
-    return { windows: [makeWindow(type, usedPercent, resetsAt)] };
+  return windowsById.size > 0 ? { windows: [...windowsById.values()] } : undefined;
+}
+
+/** Later events win per window; undefined when no event names a known window. */
+export function claudeRateLimitEventsToLimits(
+  events: ReadonlyArray<SDKRateLimitInfo>,
+  names: ClaudeScopedLimitNames,
+  checkedAt: string,
+): ServerProviderUsageLimits | undefined {
+  const windows = new Map<string, ServerProviderUsageWindow>();
+  for (const event of events) {
+    for (const window of claudeRateLimitEventToUpdate(event, names)?.windows ?? []) {
+      windows.set(window.id, window);
+    }
   }
-  if (type === OVERAGE_INCLUDED_EVENT_TYPE && names.overageIncluded) {
-    return { windows: [scopedWindow(names.overageIncluded, usedPercent, resetsAt)] };
-  }
-  return undefined;
+  return windows.size > 0 ? makeUsageLimits({ checkedAt, windows: windows.values() }) : undefined;
 }
 
 /** get_usage percentages are already 0-100. */

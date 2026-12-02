@@ -31,6 +31,7 @@ import {
   type Options as ClaudeQueryOptions,
   type SlashCommand as ClaudeSlashCommand,
   type SDKControlGetUsageResponse,
+  type SDKRateLimitInfo,
   type SDKUserMessage,
   type SettingSource,
   type SpawnOptions as ClaudeSpawnOptions,
@@ -183,6 +184,16 @@ function hasApiKey(apiKeySource: string | undefined): boolean {
   return Boolean(apiKeySource) && apiKeySource !== "none";
 }
 
+export function isClaudeOauthTokenCapabilities(
+  capabilities: Pick<ClaudeCapabilitiesProbe, "tokenSource" | "apiKeySource" | "apiProvider">,
+): boolean {
+  return (
+    capabilities.tokenSource === "CLAUDE_CODE_OAUTH_TOKEN" &&
+    !hasApiKey(capabilities.apiKeySource) &&
+    (capabilities.apiProvider === undefined || capabilities.apiProvider === "firstParty")
+  );
+}
+
 function claudeAuthMetadata(input: {
   readonly subscriptionType: string | undefined;
   readonly authMethod: string | undefined;
@@ -199,6 +210,13 @@ function claudeAuthMetadata(input: {
     return {
       type: input.subscriptionType,
       label: formatClaudeSubscriptionAuthLabel(input.subscriptionType),
+    };
+  }
+
+  if (input.authMethod === "CLAUDE_CODE_OAUTH_TOKEN") {
+    return {
+      type: "oauthToken",
+      label: "Claude OAuth Token",
     };
   }
 
@@ -682,6 +700,74 @@ const runClaudeCommand = Effect.fn("runClaudeCommand")(function* (
   return yield* spawnAndCollect(claudeSettings.binaryPath, command);
 });
 
+const RATE_LIMIT_PING_TIMEOUT_MS = 60_000;
+
+/**
+ * A `CLAUDE_CODE_OAUTH_TOKEN` lacks the scope `get_usage` needs, so its limits only arrive as
+ * rate-limit events on a real request. This spends one Haiku turn with no tools, settings or
+ * project context (well under a thousand tokens) to read them.
+ */
+export const pingClaudeRateLimits = (
+  claudeSettings: ClaudeSettings,
+  environment: NodeJS.ProcessEnv | undefined,
+  cwd: string,
+) => {
+  const abort = new AbortController();
+  const abortPing = Effect.sync(() => {
+    if (!abort.signal.aborted) abort.abort();
+  });
+  return Effect.gen(function* () {
+    const claudeEnvironment = yield* makeClaudeEnvironment(claudeSettings, environment);
+    const executablePath = yield* resolveClaudeSdkExecutablePath(
+      claudeSettings.binaryPath,
+      claudeEnvironment,
+    );
+    const managedMcpConfig = yield* hasClaudeManagedMcpConfig();
+    const platform = yield* HostProcess.Platform;
+    const spawnVia =
+      platform === "win32"
+        ? "launcher-thread"
+        : platform === "linux"
+          ? LaunchedChild.makeLaunch(yield* ChildProcessSpawner.ChildProcessSpawner)
+          : undefined;
+    const options = buildClaudeCapabilitiesProbeQueryOptions({
+      executablePath,
+      abortController: abort,
+      environment: claudeEnvironment,
+      cwd,
+      managedMcpConfig,
+      spawnVia,
+    });
+    return yield* Effect.tryPromise({
+      try: async () => {
+        const events: Array<SDKRateLimitInfo> = [];
+        for await (const message of claudeQuery({
+          prompt: "ok",
+          options: {
+            ...options,
+            settingSources: [],
+            model: "haiku",
+            maxTurns: 1,
+            tools: [],
+            systemPrompt: "Reply with one word.",
+          },
+        })) {
+          if (message.type === "rate_limit_event") events.push(message.rate_limit_info);
+          if (message.type === "result") break;
+        }
+        return events;
+      },
+      catch: (cause) => new ClaudeCapabilitiesProbeSdkError({ operation: "usage", cause }),
+    });
+  }).pipe(
+    Effect.timeout(RATE_LIMIT_PING_TIMEOUT_MS),
+    Effect.ensuring(abortPing),
+    Effect.tapError((error) =>
+      Effect.logWarning("Claude rate-limit ping failed.", { errorTag: error._tag }),
+    ),
+  );
+};
+
 export const probeClaudeWorkspaceSnapshot = Effect.fn("probeClaudeWorkspaceSnapshot")(function* (
   claudeSettings: ClaudeSettings,
   machineSnapshot: ServerProvider,
@@ -923,21 +1009,29 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       authMethod: capabilities.tokenSource,
       apiKeySource: capabilities.apiKeySource,
     });
+  const oauthTokenWithoutUsage =
+    !customApiEndpoint &&
+    isClaudeOauthTokenCapabilities(capabilities) &&
+    capabilities.usage !== undefined &&
+    !capabilities.usage.rate_limits_available;
   const usageCheckedAt = capabilities.usageCheckedAt ?? checkedAt;
-  const usageLimits = !capabilities.usage
-    ? makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" })
-    : scopedLimitNames
-      ? yield* recordClaudeUsageResponse(scopedLimitNames, {
-          response: capabilities.usage,
-          checkedAt: usageCheckedAt,
-        })
-      : claudeUsageResponseToLimits({
-          response: capabilities.usage,
-          checkedAt: usageCheckedAt,
-        }).limits;
+  const usageLimits = oauthTokenWithoutUsage
+    ? undefined
+    : !capabilities.usage
+      ? makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" })
+      : scopedLimitNames
+        ? yield* recordClaudeUsageResponse(scopedLimitNames, {
+            response: capabilities.usage,
+            checkedAt: usageCheckedAt,
+          })
+        : claudeUsageResponseToLimits({
+            response: capabilities.usage,
+            checkedAt: usageCheckedAt,
+          }).limits;
   const resetCredits =
     resolveResetCredits &&
     capabilities.subscriptionType &&
+    usageLimits !== undefined &&
     !usageLimits.unavailable &&
     parsedVersion
       ? yield* resolveResetCredits(parsedVersion)
@@ -961,7 +1055,9 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
         ...(authMetadata ? authMetadata : {}),
       },
       ...(versionUpgradeMessage ? { message: versionUpgradeMessage } : {}),
-      usageLimits: resetCredits ? { ...usageLimits, resetCredits } : usageLimits,
+      ...(usageLimits
+        ? { usageLimits: resetCredits ? { ...usageLimits, resetCredits } : usageLimits }
+        : {}),
     },
   });
   // Claude Code lists gateway models only while its one gateway cache holds this base URL, and

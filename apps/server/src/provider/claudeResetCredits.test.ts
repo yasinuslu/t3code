@@ -258,4 +258,26 @@ effectIt.layer(NodeServices.layer)("consumeClaudeResetCredit", (it) => {
       }
     }),
   );
+
+  effectIt.effect("reads emailAddress and organizationUuid from oauthAccount", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const configPath = path.join(dir, ".claude.json");
+      yield* fs.writeFileString(
+        configPath,
+        JSON.stringify({
+          oauthAccount: {
+            organizationUuid: "org-123",
+            emailAddress: "sn@example.com",
+          },
+        }),
+      );
+      expect(yield* ClaudeResetCredits.readClaudeOauthAccount(configPath)).toEqual({
+        organizationUuid: "org-123",
+        emailAddress: "sn@example.com",
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });
