@@ -257,8 +257,8 @@ export function useSidebarThreadShells(): ReadonlyArray<EnvironmentThreadShell> 
 }
 
 /** The sidebar list's threads from the quiet shells it arranges rows by. */
-export function useSidebarQuietThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
-  const threads = useQuietThreadShells();
+export function useSidebarQuietThreadShells(live = false): ReadonlyArray<EnvironmentThreadShell> {
+  const threads = useQuietThreadShells(live);
   const hidden = useHiddenBrainstormKeys();
   const managerKeys = useManagerThreadKeys();
   return hidden.size === 0 && managerKeys.size === 0

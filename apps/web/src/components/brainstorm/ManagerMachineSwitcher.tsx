@@ -16,7 +16,10 @@ import { useManagerEnvironmentId, useManagerHostIds } from "../../state/brainsto
 import { useThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import type { EnvironmentOption } from "../BranchToolbar.logic";
-import { hasUnseenCompletion, resolveSidebarThreadStatus } from "../Sidebar.logic";
+import {
+  hasUnseenCompletion,
+  resolveThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SINGLE_MANAGER_KEY, isEnvironmentUnreachable, managerSlot } from "./brainstorm.logic";
 
@@ -72,7 +75,7 @@ function MachineSegment(props: {
         },
   );
   // The other machine's manager is working or has news: worth a look.
-  const status = shell === null ? null : resolveSidebarThreadStatus(shell);
+  const status = shell === null ? null : resolveThreadListStatus(shell);
   const needsLook =
     shell !== null &&
     (status === "working" ||
