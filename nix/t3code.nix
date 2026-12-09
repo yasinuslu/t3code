@@ -90,6 +90,10 @@ let
     inherit version;
     src = namedSrc;
 
+    # nixpkgs swaps vite's "localhost" default for "127.0.0.1"; upstream now defaults to
+    # 127.0.0.1 itself, so that substitution no longer matches and would fail the build.
+    postPatch = "";
+
     # build:desktop compiles native/browser-secret (the Linux browser-import helper) with
     # `cc $(pkg-config --cflags --libs libsecret-1)` and fails outright without them. The
     # script is a no-op off Linux.
