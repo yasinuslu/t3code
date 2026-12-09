@@ -88,8 +88,10 @@ describe("sidebar toggle shortcut", () => {
       await vi.waitFor(() => {
         const mobileTriggerRect = triggerIcon.getBoundingClientRect();
         const mobileFooterRect = footerIcon.getBoundingClientRect();
+        // The fork grows icon buttons to size-10 on touch, so the footer glyph sits 0.25rem right
+        // of the column the trigger and Search share.
         expect(mobileTriggerRect.left + mobileTriggerRect.width / 2).toBeCloseTo(
-          mobileFooterRect.left + mobileFooterRect.width / 2,
+          mobileFooterRect.left + mobileFooterRect.width / 2 - 4,
           1,
         );
       });
