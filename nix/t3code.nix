@@ -30,7 +30,7 @@
   # show it. The flake passes the short rev.
   versionSuffix ? "",
 
-  pnpmHash ? "sha256-9o4QGQYXOVEKDy7WNgMojrY4Q9RB2pQjOaO4yDLXuWM=",
+  pnpmHash ? "sha256-y+oArJ66LSX38WctChQ2aks7ti8gbY6cgj0Jkt/S7/g=",
 
   cargoHash ? "sha256-QartZALjE2BxgfKcV3CJjtG6oSNE/Vcbz2ESx1UrRbk=",
 }:
@@ -89,6 +89,10 @@ let
   unwrapped = pkgs.t3code.unwrapped.overrideAttrs (old: {
     inherit version;
     src = namedSrc;
+
+    # nixpkgs swaps vite's "localhost" default for "127.0.0.1"; upstream now defaults to
+    # 127.0.0.1 itself, so that substitution no longer matches and would fail the build.
+    postPatch = "";
 
     # build:desktop compiles native/browser-secret (the Linux browser-import helper) with
     # `cc $(pkg-config --cflags --libs libsecret-1)` and fails outright without them. The
