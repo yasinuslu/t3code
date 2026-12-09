@@ -113,8 +113,8 @@ function BreakdownBody({ breakdown }: { readonly breakdown: ContextBreakdown }) 
     <div className="flex flex-col gap-2.5">
       {/* Claude measures against its effective window, which a lower auto-compact window shrinks. */}
       <p className="text-muted-foreground tabular-nums">
-        {formatContextWindowTokens(breakdown.totalTokens, locale)} of {formatContextWindowTokens(max, locale)} ·{" "}
-        {breakdown.model}
+        {formatContextWindowTokens(breakdown.totalTokens, locale)} of{" "}
+        {formatContextWindowTokens(max, locale)} · {breakdown.model}
       </p>
       <div
         role="img"

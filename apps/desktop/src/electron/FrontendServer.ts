@@ -59,11 +59,10 @@ export function makeConcurrencyLimiter(maxInFlight: number) {
   };
 }
 
-// On a cold dev server the renderer requests hundreds of modules at once. Each
-// becomes an Electron.net.fetch in the network service, and an unbounded burst
-// exhausts its request limit (net::ERR_INSUFFICIENT_RESOURCES), failing the
-// import of the app entry. Bounding the proxied requests keeps the burst under
-// that limit; the rest wait their turn.
+// A cold dev server makes the renderer request hundreds of modules at once; an
+// unbounded burst of Electron.net.fetch exhausts the network service
+// (net::ERR_INSUFFICIENT_RESOURCES) and fails the app entry import, so the
+// proxied requests are bounded and the rest wait their turn.
 const DEV_PROXY_MAX_IN_FLIGHT = 48;
 const limitDevProxyFetch = makeConcurrencyLimiter(DEV_PROXY_MAX_IN_FLIGHT);
 
