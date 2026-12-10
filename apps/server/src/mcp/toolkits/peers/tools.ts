@@ -1,6 +1,6 @@
 import {
-  ModelSelection,
   OrchestratorMcpFailure,
+  OrchestratorMcpModelSelection,
   OrchestratorMcpThreadLink,
   ProviderInteractionMode,
   RuntimeMode,
@@ -131,7 +131,7 @@ const PeerThreadLaunchTool = Tool.make("t3_peer_thread_launch", {
     projectId: Schema.String.annotate({ description: "From t3_peer_project_list." }),
     title: Schema.String,
     message: Schema.String.annotate({ description: "The full brief." }),
-    modelSelection: Schema.optional(ModelSelection),
+    modelSelection: Schema.optional(OrchestratorMcpModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
     interactionMode: Schema.optional(ProviderInteractionMode),
     workspace: Schema.optional(Schema.Literals(["root", "worktree"])),
