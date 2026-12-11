@@ -3041,6 +3041,7 @@ export const layerWsRpc = (
           ),
         [ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds]: (input) =>
           taskFolders.worktreeThreadIds(input.worktreePath).pipe(
+            Effect.flatMap((threadIds) => Effect.filter(threadIds, isThreadVisible)),
             Effect.map((threadIds) => ({ threadIds })),
             Effect.mapError(
               (cause) =>
