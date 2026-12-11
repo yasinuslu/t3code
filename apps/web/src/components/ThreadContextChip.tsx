@@ -14,6 +14,7 @@ import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { readLocalApi } from "~/localApi";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
+import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useProject, useThreadShell } from "~/state/entities";
 import { cn } from "~/lib/utils";
@@ -170,7 +171,7 @@ export function ThreadContextChip(props: {
             ) : (
               <MessagesSquareIcon />
             )}
-            <ContextChipLabel>{title}</ContextChipLabel>
+            <ContextChipLabel dir={textDirection(title)}>{title}</ContextChipLabel>
             {environmentLabel ? (
               <span className="shrink-0 font-normal text-muted-foreground">{environmentLabel}</span>
             ) : null}

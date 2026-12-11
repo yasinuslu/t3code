@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildThreadActionMenuItems, type ThreadActionMenuState } from "./threadActionMenu.logic";
+import type { ContextMenuItem } from "@t3tools/contracts";
+
+import {
+  buildSidebarThreadMenuItems,
+  buildThreadActionMenuItems,
+  type ThreadActionMenuState,
+} from "./threadActionMenu.logic";
 
 const baseState: ThreadActionMenuState = {
   canOperate: true,
   branch: null,
-  projectFilter: null,
   isPinned: false,
   isSettled: false,
   autoSettleEnabled: true,
@@ -25,12 +30,6 @@ const baseState: ThreadActionMenuState = {
     { id: "hour", label: "In 1 hour", whenLabel: "3:00 PM", snoozedUntil: "2026-08-07T15:00:00Z" },
   ],
 };
-
-function allIds(state: ThreadActionMenuState): string[] {
-  const flatten = (items: ReturnType<typeof buildThreadActionMenuItems>): string[] =>
-    items.flatMap((item) => [item.id, ...(item.children ? flatten(item.children) : [])]);
-  return flatten(buildThreadActionMenuItems(state));
-}
 
 describe("buildThreadActionMenuItems", () => {
   it.each([false, true])(
@@ -83,15 +82,53 @@ describe("buildThreadActionMenuItems", () => {
     expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
     expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
   });
+});
 
-  it("lists custom spaces as checkable toggles, not a move", () => {
-    const item = buildThreadActionMenuItems({
+describe("buildSidebarThreadMenuItems", () => {
+  it("keeps guest sharing, copying and triage open to read-only clients", () => {
+    const items = buildSidebarThreadMenuItems({
       ...baseState,
-      customSpaces: [
-        { id: "music", name: "Music", isMember: true },
-        { id: "games", name: "Games", isMember: false },
-      ],
-    }).find((candidate) => candidate.id === "toggle-space");
+      canOperate: false,
+      canTriage: true,
+      grouped: false,
+      branch: "main",
+      canShareWithGuest: true,
+      canContinueElsewhere: true,
+      canMoveWorkspace: true,
+      confirmsDelete: true,
+    });
+    const disabled = (list: ReadonlyArray<ContextMenuItem>): string[] =>
+      list.flatMap((item) => [
+        ...(item.disabled ? [item.id] : []),
+        ...disabled(item.children ?? []),
+      ]);
+    expect(disabled(items)).toEqual([
+      "pin",
+      "rename",
+      "regenerate-title",
+      "organize",
+      "group",
+      "move-workspace",
+      "continue-elsewhere",
+      "archive",
+      "delete",
+    ]);
+  });
+
+  it("lists custom spaces as checkable toggles under Organize, not a move", () => {
+    const sidebarState = { ...baseState, confirmsDelete: false };
+    const flatten = (list: ReadonlyArray<ContextMenuItem>): ContextMenuItem[] =>
+      list.flatMap((item) => [item, ...flatten(item.children ?? [])]);
+    const item = flatten(
+      buildSidebarThreadMenuItems({
+        ...sidebarState,
+        grouped: false,
+        customSpaces: [
+          { id: "music", name: "Music", isMember: true },
+          { id: "games", name: "Games", isMember: false },
+        ],
+      }),
+    ).find((candidate) => candidate.id === "toggle-space");
     expect(item).toMatchObject({ label: "Add to space" });
     expect(item?.children).toEqual([
       { id: "toggle-space:music", label: "Music", checked: true },
@@ -99,12 +136,13 @@ describe("buildThreadActionMenuItems", () => {
     ]);
     // A checked space stays pickable: picking it removes the project.
     expect(item?.children?.some((child) => child.disabled)).toBe(false);
-  });
-
-  it("hides the space item without custom spaces or on surfaces without spaces", () => {
-    expect(allIds({ ...baseState, customSpaces: [] })).not.toContain("toggle-space");
-    expect(allIds({ ...baseState, customSpaces: null })).not.toContain("toggle-space");
-    expect(allIds(baseState)).not.toContain("toggle-space");
-    expect(allIds(baseState).some((id) => id.startsWith("move-to-space"))).toBe(false);
+    for (const state of [
+      sidebarState,
+      { ...sidebarState, customSpaces: [] },
+      { ...sidebarState, customSpaces: null },
+    ]) {
+      const ids = flatten(buildSidebarThreadMenuItems(state)).map((candidate) => candidate.id);
+      expect(ids).not.toContain("toggle-space");
+    }
   });
 });
