@@ -3804,9 +3804,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       actionSweep !== null && "**:pointer-events-none",
                       // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
                       // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
-                    // A group drag projects none.
+                      // A group drag projects none.
                       dragState !== null &&
-                      !groupOutlines.has(dragState.activeKey) &&
+                        !groupOutlines.has(dragState.activeKey) &&
                         "after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-30 after:h-px after:content-['']",
                     )}
                   >
