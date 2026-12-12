@@ -173,7 +173,12 @@ export function FloatingWorkingControl(props: {
     props.status?.kind === "child-input" ||
     props.status?.kind === "goal";
   const capsuleInteractive =
-    statusInteractive || extensionStatus !== null || actions.length > 0 || hasQueue || hasPreview || hasPreviewLinks;
+    statusInteractive ||
+    extensionStatus !== null ||
+    actions.length > 0 ||
+    hasQueue ||
+    hasPreview ||
+    hasPreviewLinks;
   const statusContent =
     props.status !== null ? (
       <View
