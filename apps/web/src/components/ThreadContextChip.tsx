@@ -13,6 +13,7 @@ import { msg, useGT } from "gt-react";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { readLocalApi } from "~/localApi";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -93,6 +94,7 @@ export function ThreadContextChip(props: {
   const projectId = shell?.projectId ?? props.projectId ?? metadata?.projectId;
   const project = useProject(projectId ? scopeProjectRef(environmentId, projectId) : null);
   const title = shell?.title?.trim() || metadata?.title.trim() || props.record.title;
+  const view = useOwnerWindow();
   const status = shell ? THREAD_LINK_STATUS[resolveThreadLinkStatus(shell)] : null;
   const environmentLabel =
     currentEnvironmentId !== null && currentEnvironmentId !== environmentId
@@ -102,7 +104,9 @@ export function ThreadContextChip(props: {
   const openThread = () =>
     void navigate({
       to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(resolveThreadOpenRoute({ environmentId, threadId }, shell)),
+      params: buildThreadRouteParams(
+        resolveThreadOpenRoute({ environmentId, threadId }, shell, view !== window),
+      ),
     });
 
   const onClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
