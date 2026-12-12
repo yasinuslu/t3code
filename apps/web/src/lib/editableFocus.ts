@@ -1,3 +1,5 @@
+import { isElementOfAnyWindow } from "./ownerWindow";
+
 const EDITABLE_SELECTOR = [
   "input",
   "textarea",
@@ -17,7 +19,7 @@ const INLINE_COMPONENT_PREFIX = "t3-";
  * Looks through open shadow roots: `document.activeElement` stops at the host.
  */
 export function isEditableFocused(target: EventTarget | null = document.activeElement): boolean {
-  let element: Element | null = target instanceof Element ? target : null;
+  let element: Element | null = isElementOfAnyWindow(target) ? target : null;
   while (element) {
     if (element.closest(EDITABLE_SELECTOR) !== null) return true;
     element = element.shadowRoot?.activeElement ?? null;
