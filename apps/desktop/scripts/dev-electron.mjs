@@ -329,16 +329,6 @@ await terminateDevApps();
 startApp();
 startWatchers();
 
-// The runner that started this supervisor can die without signalling it (SIGKILL, a
-// crashed terminal). An orphan would keep relaunching Electron, and with it a backend on
-// the same state, on every rebuild, so exit once reparented.
-const parentPid = process.ppid;
-setInterval(() => {
-  if (process.ppid !== parentPid) {
-    void shutdown(0);
-  }
-}, 1_000).unref();
-
 process.once("SIGINT", () => {
   void shutdown(130);
 });
