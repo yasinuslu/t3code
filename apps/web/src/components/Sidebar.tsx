@@ -4276,6 +4276,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         </SidebarContent>
         <SidebarChromeFooter
+          isElectron={isElectron}
           spaces={spacesOn ? <SpaceSwitcher onSwitch={switchSpace} /> : undefined}
         />
       </SpaceRowProjectContext.Provider>

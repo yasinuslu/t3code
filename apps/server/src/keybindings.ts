@@ -108,6 +108,7 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
   readonly alongside: KeybindingRule;
   readonly rule: KeybindingRule;
+  readonly replaceAlongsideWith?: KeybindingRule;
 }> = [
   {
     id: "composer.sendBackground:mod+enter",
@@ -168,6 +169,20 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
     id: "shortcuts.toggle:mod+shift+?",
     alongside: { key: "mod+/", command: "shortcuts.toggle" },
     rule: { key: "mod+shift+?", command: "shortcuts.toggle" },
+  },
+  // Saved configs keep the old Cmd+Shift+3/4 defaults, which macOS takes for screenshots; they
+  // would also outrank the new Mac rule as the shortcut the Usage page shows.
+  {
+    id: "usage.period.month:mod+alt+3",
+    alongside: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
+    rule: defaultKeybinding("usage.period.month", "mod+alt+3"),
+    replaceAlongsideWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
+  },
+  {
+    id: "usage.period.quarter:mod+alt+4",
+    alongside: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
+    rule: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
+    replaceAlongsideWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
 ];
 
@@ -799,8 +814,19 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
+      const appendedReplacements = pendingLateDefaults.filter(
+        (late) => late.replaceAlongsideWith && defaultsToAppend.includes(late.rule),
+      );
+      const updatedConfig =
+        appendedReplacements.length > 0
+          ? customConfig.map(
+              (entry) =>
+                appendedReplacements.find((late) => isSameKeybindingRule(entry, late.alongside))
+                  ?.replaceAlongsideWith ?? entry,
+            )
+          : customConfig;
       const nextConfig =
-        defaultsToAppend.length > 0 ? [...defaultsToAppend, ...customConfig] : customConfig;
+        defaultsToAppend.length > 0 ? [...defaultsToAppend, ...updatedConfig] : updatedConfig;
       // A retired shortcut or command rewrite is a change on its own, so it has
       // to reach disk even when the backfill finds nothing to append.
       if (nextConfig !== runtimeConfig.keybindings || runtimeConfig.renames.length > 0) {

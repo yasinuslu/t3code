@@ -337,8 +337,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 });
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  isElectron,
   spaces,
 }: {
+  isElectron: boolean;
   /** The space switcher row, on sidebars that show spaces. */
   spaces?: ReactNode;
 }) {
@@ -351,7 +353,9 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarUpdateArchitectureWarning />
       </div>
       {spaces}
-      <SidebarUtilityMenu />
+      <div className={cn(isElectron && "drag-region")}>
+        <SidebarUtilityMenu />
+      </div>
     </SidebarFooter>
   );
 });
