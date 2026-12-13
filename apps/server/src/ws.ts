@@ -2200,6 +2200,19 @@ export const layerWsRpc = (
                 ? provider
                 : { ...provider, mcpStartupFailures };
             });
+      // A locked connection sees only failures from its own profile's projects and threads.
+      const visibleMcpFailures = (failures: Effect.Success<typeof mcpSessions.startupFailures>) =>
+        profileLock === null
+          ? Effect.succeed(failures)
+          : Effect.flatMap(visibleProjectIdsNow, (visible) =>
+              Effect.filter(failures, (failure) =>
+                failure.projectId !== null && visible !== null && !visible.has(failure.projectId)
+                  ? Effect.succeed(false)
+                  : failure.signIn === undefined
+                    ? Effect.succeed(true)
+                    : isThreadVisible(failure.signIn.threadId),
+              ),
+            );
       const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
       const analytics = yield* AnalyticsService.AnalyticsService;
       const originProps = clientAnalyticsProps;
@@ -2617,7 +2630,7 @@ export const layerWsRpc = (
             currentProviders: canManageProviders
               ? Effect.zipWith(
                   providerRegistry.getProviders,
-                  mcpSessions.startupFailures,
+                  Effect.flatMap(mcpSessions.startupFailures, visibleMcpFailures),
                   withMcpFailures,
                 )
               : providerRegistry.getProviders,
@@ -4782,7 +4795,9 @@ export const layerWsRpc = (
                   canManageProviders
                     ? Stream.zipLatestWith(
                         updates,
-                        mcpSessions.startupFailureChanges,
+                        mcpSessions.startupFailureChanges.pipe(
+                          Stream.mapEffect(visibleMcpFailures),
+                        ),
                         withMcpFailures,
                       )
                     : updates,
