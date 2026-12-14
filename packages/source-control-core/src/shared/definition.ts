@@ -329,10 +329,11 @@ export interface SourceControlDefinition {
    * resolved against `repositoryUrl`, in the order they appear. Absent for a host whose grammar
    * T3 does not apply.
    */
-  readonly referenceAutolinks?: (
-    text: string,
-    repositoryUrl: string,
-  ) => ReadonlyArray<ReferenceAutolink>;
+  readonly referenceAutolinks?: {
+    (text: string, repositoryUrl: string): ReadonlyArray<ReferenceAutolink>;
+    /** Must match any text containing a reference. Word boundaries miss Markdown like `_abc1234_`. */
+    readonly candidate?: RegExp;
+  };
   /**
    * The absolute URL for a link destination this host's editor writes relative to its own server,
    * read against the change request at `changeRequestUrl`, or null for any other destination.

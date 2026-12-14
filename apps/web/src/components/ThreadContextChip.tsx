@@ -17,7 +17,7 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { useProject, useThreadShell } from "~/state/entities";
+import { useProject, useQuietThreadShell } from "~/state/entities";
 import { cn } from "~/lib/utils";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
@@ -78,7 +78,7 @@ export function ThreadContextChip(props: {
   const gt = useGT();
   const { environmentId, threadId } = props.record;
   const navigate = useNavigate();
-  const shell = useThreadShell({ environmentId, threadId });
+  const shell = useQuietThreadShell({ environmentId, threadId });
   const environment = useEnvironment(environmentId);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const currentEnvironmentId = props.currentEnvironmentId ?? primaryEnvironmentId;
