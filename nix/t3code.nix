@@ -30,7 +30,7 @@
   # show it. The flake passes the short rev.
   versionSuffix ? "",
 
-  pnpmHash ? "sha256-ptBETyXjoUDwlDip7xadQ+P7+L41FAzhQW3gEuC6Jao=",
+  pnpmHash ? "sha256-IbSCSRed7pxkj9vz7cWwnlnXRRSWvvYBfXDtJTZ09Jg=",
 
   cargoHash ? "sha256-QartZALjE2BxgfKcV3CJjtG6oSNE/Vcbz2ESx1UrRbk=",
 }:
