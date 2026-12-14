@@ -220,6 +220,18 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapterV2.test.makeHarness")(function
   const random = yield* SecureRandom.SecureRandom;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const attachmentsDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-v2-" });
+  // The fork resumes only a session with a saved transcript, so the default home holds one.
+  let defaultEnvironment = options.environment;
+  if (defaultEnvironment === undefined) {
+    const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-v2-home-" });
+    const projectDir = path.join(configDir, "projects", "-workspace");
+    yield* fileSystem.makeDirectory(projectDir, { recursive: true });
+    yield* fileSystem.writeFileString(
+      path.join(projectDir, `${NATIVE_SESSION}.jsonl`),
+      `{"type":"user","message":{"role":"user","content":"hello"},"sessionId":"${NATIVE_SESSION}"}\n`,
+    );
+    defaultEnvironment = { CLAUDE_CONFIG_DIR: configDir };
+  }
   const fake = yield* makeFakeClaudeQueryRunner({
     sessionId: NATIVE_SESSION,
     manual: true,
@@ -231,7 +243,7 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapterV2.test.makeHarness")(function
   const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
     instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
     settings: options.settings ?? DEFAULT_CLAUDE_SETTINGS,
-    environment: options.environment ?? {},
+    environment: defaultEnvironment,
     attachmentsDir,
     fileSystem,
     path,
