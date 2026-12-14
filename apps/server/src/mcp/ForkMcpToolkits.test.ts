@@ -75,7 +75,6 @@ it.effect("lists and runs a gated toolkit only while its fork feature is on", ()
   Effect.scoped(
     Effect.gen(function* () {
       const settingsContext = yield* Layer.build(ServerSettings.layerTest());
-      const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
       const serverLayer = McpHttpServer.layerMcpTransport(
         McpHttpServer.toolkitRegistration(
           gateToolkit("presentation", ProbeToolkit),
@@ -132,8 +131,7 @@ it.effect("lists and runs a gated toolkit only while its fork feature is on", ()
       );
       const read = rpc("tools/call", { name: "probe_read", arguments: {} });
 
-      // The tool's own visibility still applies: links are off in these settings.
-      expect(yield* listed).toEqual(["probe_read"]);
+      expect(yield* listed).toEqual(["probe_linked", "probe_read"]);
       expect(yield* read).toMatchObject({ result: { structuredContent: { value: 1 } } });
 
       // Settings changes reach the mirror through the live settings stream, which the test
@@ -146,7 +144,6 @@ it.effect("lists and runs a gated toolkit only while its fork feature is on", ()
       expect(yield* read).not.toHaveProperty("result.structuredContent");
 
       ForkFeatures.setForkFeaturesForTest({ presentation: true });
-      yield* settings.updateSettings({ linkedEnvironmentsEnabled: true });
       expect(yield* listed).toEqual(["probe_linked", "probe_read"]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

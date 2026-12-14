@@ -72,6 +72,8 @@ export function ThreadGoalDetails(props: {
   readonly threadId: ThreadId;
   readonly goal: OrchestrationV2ProviderGoal;
   readonly isWorking: boolean;
+  /** Which goal commands the provider accepts (`providerGoalControls`). */
+  readonly controls: { readonly canClear: boolean; readonly canResume: boolean };
   readonly onSendCommand: (text: string, failureMessage: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -117,7 +119,7 @@ export function ThreadGoalDetails(props: {
             <GoalChecks goal={goal} checkLog={checkLog} />
           </DialogPanel>
           <DialogFooter variant="bare">
-            {presentation.canResume && !props.isWorking ? (
+            {props.controls.canResume ? (
               <Button
                 variant="outline"
                 onClick={() => send("/goal resume", "Failed to resume goal.")}
@@ -125,9 +127,14 @@ export function ThreadGoalDetails(props: {
                 Resume
               </Button>
             ) : null}
-            <Button variant="outline" onClick={() => send("/goal clear", "Failed to clear goal.")}>
-              Clear goal
-            </Button>
+            {props.controls.canClear ? (
+              <Button
+                variant="outline"
+                onClick={() => send("/goal clear", "Failed to clear goal.")}
+              >
+                Clear goal
+              </Button>
+            ) : null}
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Close
             </Button>

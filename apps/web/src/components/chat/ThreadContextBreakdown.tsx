@@ -8,6 +8,7 @@ import type {
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { contextBreakdownEnvironment } from "../../state/contextBreakdown";
@@ -101,6 +102,7 @@ export function ThreadContextBreakdown({
 }
 
 function BreakdownBody({ breakdown }: { readonly breakdown: ContextBreakdown }) {
+  const locale = useFormattingLocale();
   const max = breakdown.maxTokens;
   const inWindow = breakdown.categories.filter(
     (category) => category.kind !== "deferred" && category.tokens > 0,
@@ -111,12 +113,12 @@ function BreakdownBody({ breakdown }: { readonly breakdown: ContextBreakdown }) 
     <div className="flex flex-col gap-2.5">
       {/* Claude measures against its effective window, which a lower auto-compact window shrinks. */}
       <p className="text-muted-foreground tabular-nums">
-        {formatContextWindowTokens(breakdown.totalTokens)} of {formatContextWindowTokens(max)} ·{" "}
-        {breakdown.model}
+        {formatContextWindowTokens(breakdown.totalTokens, locale)} of{" "}
+        {formatContextWindowTokens(max, locale)} · {breakdown.model}
       </p>
       <div
         role="img"
-        aria-label={`${formatContextWindowTokens(breakdown.totalTokens)} of ${formatContextWindowTokens(max)} tokens used`}
+        aria-label={`${formatContextWindowTokens(breakdown.totalTokens, locale)} of ${formatContextWindowTokens(max, locale)} tokens used`}
         className="flex h-2 overflow-hidden rounded-full bg-muted-foreground/15"
       >
         {segments.map((category) => (
@@ -133,7 +135,7 @@ function BreakdownBody({ breakdown }: { readonly breakdown: ContextBreakdown }) 
             <span aria-hidden className={cn("size-2 rounded-xs", categoryColor(category))} />
             <span className="truncate text-muted-foreground">{category.name}</span>
             <span className="text-end font-medium tabular-nums text-foreground/80">
-              {formatContextWindowTokens(category.tokens)}
+              {formatContextWindowTokens(category.tokens, locale)}
             </span>
             <span className="w-10 text-end tabular-nums text-muted-foreground">
               {percentOf(category.tokens, max)}
@@ -158,6 +160,7 @@ function ItemList({
   readonly items: ReadonlyArray<ContextBreakdownItem>;
   readonly fileNames?: boolean;
 }) {
+  const locale = useFormattingLocale();
   if (items.length === 0) return null;
   const shown = items.slice(0, TOP_ITEMS);
   return (
@@ -176,7 +179,7 @@ function ItemList({
               {fileNames ? item.name.split(/[\\/]/).slice(-2).join("/") : item.name}
             </span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
-              {formatContextWindowTokens(item.tokens)}
+              {formatContextWindowTokens(item.tokens, locale)}
             </span>
           </li>
         ))}
