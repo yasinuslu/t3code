@@ -29,6 +29,10 @@ export function resolveChangeRequestMediaUrl(url: string, changeRequestUrl: stri
   }
 }
 
+/** Native image loaders have no document scheme to inherit, so `//host/path` needs one spelled out. */
+export function withHttpsScheme(url: string): string {
+  return /^\/\/(?![/\\])/u.test(url) ? `https:${url}` : url;
+}
 /**
  * Makes absolute a link destination the change request's host writes relative to its server, so
  * its uploads load here, and returns any other destination as it is. Null when the host writes none.
