@@ -1,4 +1,5 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { getMessages } from "gt-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useBrainstormStore, useManagerProfile } from "../../brainstormStore";
@@ -84,9 +85,12 @@ export function useEnsureManagerThread(): ManagerThreadState {
     }
     let cancelled = false;
     setFailure(null);
-    void openManager(environmentId, profile).then((result) => {
+    void openManager(environmentId, profile).then(async (result) => {
       if (!cancelled && result._tag === "Failure") {
-        setFailure({ profile, message: formatEnvironmentQueryError(result.cause) });
+        setFailure({
+          profile,
+          message: formatEnvironmentQueryError(result.cause, await getMessages()),
+        });
       }
     });
     return () => {

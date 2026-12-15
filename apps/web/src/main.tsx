@@ -1,5 +1,6 @@
 // First: a profile window swaps in its own localStorage before any store reads it.
 import "./windowStorage";
+import "./i18n/initializeI18n";
 import React from "react";
 import ReactDOM from "react-dom/client";
 
