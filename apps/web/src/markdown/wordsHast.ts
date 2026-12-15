@@ -14,6 +14,7 @@ import { expandGithubEmojiAliases } from "@t3tools/client-runtime/pull-request-m
 import { resolveChangeRequestMediaUrl } from "@t3tools/client-runtime/pull-request-references";
 import { expandIndentedCodeTabs } from "@t3tools/shared/markdownListIndentation";
 import { GITHUB_ALERT_MARKER } from "@t3tools/shared/markdownGithubAlerts";
+import { isWindowsDrivePath } from "@t3tools/shared/path";
 import { absoluteFilePathMatches, escapeFileLinkDollars } from "@t3tools/shared/markdownLinks";
 import {
   rehypeNormalizeLocalFileLinks,
@@ -522,6 +523,8 @@ const windowsPath = (url: string) => {
   return /^[A-Za-z]:[\\/]/.test(path) ? path : undefined;
 };
 
+const driveFileUrl = (path: string) => `file:///${path.replaceAll("\\", "/")}`;
+
 const isElement = (node: unknown, tagName?: string): node is Element =>
   (node as Element | undefined)?.type === "element" &&
   (tagName === undefined || (node as Element).tagName === tagName);
@@ -835,7 +838,13 @@ function filePathLinks(value: string): ElementContent[] {
   let offset = 0;
   for (const { index, path } of absoluteFilePathMatches(value)) {
     if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
-    parts.push(link(path, path));
+    // A drive path links as a Markdown link to it does; ChatMarkdown keeps it text on a host
+    // that cannot open drive paths.
+    parts.push(
+      isWindowsDrivePath(path)
+        ? link(driveFileUrl(path), path, { dataBareDrivePath: "" })
+        : link(path, path),
+    );
     offset = index + path.length;
   }
   if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
@@ -910,7 +919,7 @@ function transform(node: Root | Element, walk: Walk, inLink: boolean, inCode: bo
       // remarkNormalizeLinksAndTagInlineCode: a Windows drive path links as a file URL.
       const href = walk.options.extensions.changeRequest?.resolveUrl?.(props.href) ?? props.href;
       const path = windowsPath(href);
-      props.href = path ? `file:///${path.replaceAll("\\", "/")}` : normalizeUri(href);
+      props.href = path ? driveFileUrl(path) : normalizeUri(href);
     } else if (tagName === "img" && typeof props.src === "string") {
       const changeRequest = walk.options.extensions.changeRequest;
       // The host's own resolver first: it knows paths a forge writes relative to its repository.
@@ -1124,7 +1133,6 @@ const MATH_SCROLL = [
   "max-w-full",
   "overflow-x-auto",
   "overflow-y-hidden",
-  "px-0.5",
   "py-0.75",
   "in-[.chat-markdown-table-container]:max-w-none",
   "in-[.chat-markdown-table-container]:overflow-visible",
@@ -1145,12 +1153,13 @@ function mathWrapper(svg: Element): Element {
       ...source,
       ...(display
         ? {
-            className: ["chat-markdown-math-display", "block", ...MATH_SCROLL],
+            className: ["chat-markdown-math-display", "block", "px-0.5", ...MATH_SCROLL],
             dataMarkdownMath: "display",
             dataMarkdownCopy: `\\[\n${tex}\n\\]\n\n`,
           }
         : {
-            className: ["inline-block", "align-middle", ...MATH_SCROLL],
+            // Fallback math fonts can overhang Words' SVG by ~0.2em, especially in headings.
+            className: ["inline-block", "align-middle", "px-[0.25em]", ...MATH_SCROLL],
             // An inherited rtl direction misplaces and clips the SVG's glyphs.
             dir: "ltr",
             dataMarkdownMath: "inline",
