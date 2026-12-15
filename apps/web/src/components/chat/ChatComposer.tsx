@@ -4931,7 +4931,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
                               : (offeredPromptSuggestion ??
-                                (isManager ? gt`Message the manager` : m(DEFAULT_COMPOSER_PLACEHOLDER)))
+                                (isManager
+                                  ? gt`Message the manager`
+                                  : m(DEFAULT_COMPOSER_PLACEHOLDER)))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (

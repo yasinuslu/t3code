@@ -1616,7 +1616,13 @@ const make = Effect.gen(function* () {
           const roots =
             viewerRoots.get(bucket) ?? forBucket.map(({ project }) => project.workspaceRoot);
           const allowPaused = options?.allowPaused === true;
-          const key = JSON.stringify([bucket, host, api.kind, [...new Set(roots)].sort(), allowPaused]);
+          const key = JSON.stringify([
+            bucket,
+            host,
+            api.kind,
+            [...new Set(roots)].sort(),
+            allowPaused,
+          ]);
           if (allowPaused) return Cache.get(viewerFlights, key);
           // Check pauses outside the shared lookup so background reads cannot spawn repeated failing CLIs and extend the pause.
           return rateLimits.check({ provider: api.kind, host }).pipe(
