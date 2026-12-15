@@ -254,3 +254,24 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(AccountBalancer, make);
+
+/** For tests: remembers nothing and launches on the account each launch names. */
+export const layerPassthrough = Layer.succeed(
+  AccountBalancer,
+  AccountBalancer.of({
+    recordLimit: Effect.fn("AccountBalancer.passthrough.recordLimit")(function* () {
+      yield* Effect.void;
+    }),
+    clearLimit: Effect.fn("AccountBalancer.passthrough.clearLimit")(function* () {
+      yield* Effect.void;
+    }),
+    rank: Effect.fn("AccountBalancer.passthrough.rank")(function* () {
+      return yield* Effect.succeed(null);
+    }),
+    chooseForLaunch: Effect.fn("AccountBalancer.passthrough.chooseForLaunch")(function* ({
+      selection,
+    }) {
+      return yield* Effect.succeed({ modelSelection: selection });
+    }),
+  }),
+);
