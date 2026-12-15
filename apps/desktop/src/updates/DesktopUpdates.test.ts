@@ -115,11 +115,9 @@ describe("DesktopUpdates", () => {
           releaseNotes: "## What's changed\n- fix: queued update",
         });
         yield* flushCallbacks;
-        yield* updates.check("poll");
-        yield* flushCallbacks;
-        // The fork downloads an offered update on its own once a check sees it.
-        assert.equal((yield* updates.getState).status, "downloading");
         const offeredStates = harness.sentStates.length;
+
+        yield* updates.check("poll");
         harness.emit("update-available", { version: "1.2.4" });
         yield* flushCallbacks;
         assert.equal(harness.sentStates.length, offeredStates);
@@ -233,13 +231,6 @@ describe("DesktopUpdates", () => {
   it.effect("keeps an offered update and retries once when a poll fails", () => {
     let online = true;
     const harness = makeHarness({
-      // The fork downloads an offer at once; a failed download leaves the offer standing.
-      downloadUpdate: Effect.fail(
-        new ElectronUpdater.ElectronUpdaterDownloadUpdateError({
-          channel: null,
-          cause: new Error("offline"),
-        }),
-      ),
       checkForUpdates: Effect.suspend(() =>
         online
           ? Effect.void
@@ -268,8 +259,7 @@ describe("DesktopUpdates", () => {
         const state = yield* updates.getState;
         assert.equal(state.status, "available");
         assert.equal(state.availableVersion, "1.2.4");
-        // The failed poll leaves the download failure as the message, not its own.
-        assert.notInclude(state.message ?? "", "check");
+        assert.isNull(state.message);
         assert.lengthOf(state.releaseNotes, 1);
 
         online = true;
@@ -424,9 +414,7 @@ describe("DesktopUpdates", () => {
       Effect.gen(function* () {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
-        // A check would download at once here; this is the offer a failed or skipped download left.
-        lastChecked = published;
-        harness.emit("update-available", { version: published });
+        yield* updates.check("poll");
         yield* flushCallbacks;
         assert.equal((yield* updates.getState).availableVersion, "1.2.4");
 
@@ -981,29 +969,6 @@ describe("DesktopUpdates under a managed policy", () => {
         assert.isTrue(stable.enabled);
         assert.isUndefined(stable.channelBlockedByPolicy);
         assert.equal(harness.checkCount(), 1);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("downloads an update a check finds without waiting for a click", () => {
-    let emit: (eventName: string, payload?: unknown) => void = () => undefined;
-    const harness = makeHarness({
-      checkForUpdates: Effect.sync(() => emit("update-available", { version: "1.2.4" })).pipe(
-        Effect.andThen(flushCallbacks),
-      ),
-    });
-    emit = harness.emit;
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-
-        yield* updates.check("poll");
-        yield* flushCallbacks;
-
-        assert.equal(harness.downloadCount(), 1);
-        assert.equal((yield* updates.getState).status, "downloading");
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });

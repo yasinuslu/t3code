@@ -710,17 +710,12 @@ export const make = Effect.gen(function* () {
       );
     });
 
-    if (actionReservation === "held") return yield* check;
-    const checked = yield* check.pipe(
-      Effect.onInterrupt(() => setState(state)),
-      Effect.ensuring(finishUpdateAction("check")),
-    );
-    // Updates download in the background; the user only decides when to restart.
-    // An install check downloads what it found itself, so a second download would race it.
-    if (reason !== "install" && (yield* Ref.get(updateStateRef)).status === "available") {
-      yield* downloadAvailableUpdate(false).pipe(Effect.forkDetach);
-    }
-    return checked;
+    return yield* actionReservation === "held"
+      ? check
+      : check.pipe(
+          Effect.onInterrupt(() => setState(state)),
+          Effect.ensuring(finishUpdateAction("check")),
+        );
   });
 
   const failDownload = Effect.fn("desktop.updates.failDownload")(function* (message: string) {
