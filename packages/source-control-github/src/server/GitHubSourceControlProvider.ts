@@ -33,6 +33,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
 
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import { ACCESS_HINT_STAKES, GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubRest from "./GitHubRest.ts";
@@ -224,6 +225,7 @@ function environmentTokenVariable(environment: NodeJS.ProcessEnv): string | null
 export const makeDiscovery = Effect.gen(function* () {
   const api = yield* GitHubRest.GitHubRest;
   const sourceControlHost = yield* SourceControlHost.SourceControlHost;
+  const withCwd = GitHubCredentials.provideCredentialContext(sourceControlHost);
   const process = yield* makeGhProcess;
   const environment = yield* HostProcess.Environment;
   const appSignIn = yield* GitHubAppSignIn.GitHubAppSignIn;
@@ -235,110 +237,127 @@ export const makeDiscovery = Effect.gen(function* () {
     kind: discovery.kind,
     label: discovery.label,
     installHint: discovery.installHint,
-    probe: Effect.fn("GitHubSourceControlProvider.discovery")(function* (cwd: string) {
-      const current = yield* sourceControlHost.settings
-        .getWithSecrets(GitHubClient.definition.kind)
-        .pipe(Effect.orElseSucceed(() => undefined));
-      const settings = readSourceControlHostSettings(
-        GitHubClient.settings,
-        current?.sourceControlHosts[GitHubClient.definition.kind],
-      );
-      const cli = yield* probeSourceControlProvider({
-        cwd,
-        process: {
-          run: (input) => process.run({ ...input, concurrency: GH_PROCESS_CONCURRENCY }),
-        },
-        spec: { ...discovery, parseAuth: (input) => parseGitHubAuth(input, settings) },
-      });
-      const saved = yield* Effect.result(
-        requireSettingsSecretLiteral(settings.tokens["github.com"], current?.secretProviders ?? {}),
-      );
-      if (Result.isFailure(saved) && settings.hosts["github.com"]?.enabled !== false) {
+    probe: Effect.fn("GitHubSourceControlProvider.discovery")(
+      function* (cwd: string) {
+        const credentialCtx = yield* GitHubCredentials.CredentialContext;
+        const current = yield* sourceControlHost.settings
+          .getWithSecrets(GitHubClient.definition.kind)
+          .pipe(Effect.orElseSucceed(() => undefined));
+        const settings = readSourceControlHostSettings(
+          GitHubClient.settings,
+          current?.sourceControlHosts[GitHubClient.definition.kind],
+        );
+        const cli = yield* probeSourceControlProvider({
+          cwd: credentialCtx?.cwd ?? cwd,
+          process: {
+            run: (input) =>
+              process.run({
+                ...input,
+                ...(credentialCtx?.env === undefined
+                  ? {}
+                  : { env: { ...credentialCtx.env, ...input.env } }),
+                concurrency: GH_PROCESS_CONCURRENCY,
+              }),
+          },
+          spec: { ...discovery, parseAuth: (input) => parseGitHubAuth(input, settings) },
+        });
+        const saved = yield* Effect.result(
+          requireSettingsSecretLiteral(
+            settings.tokens["github.com"],
+            current?.secretProviders ?? {},
+          ),
+        );
+        if (Result.isFailure(saved) && settings.hosts["github.com"]?.enabled !== false) {
+          return offerAppSignIn({
+            ...cli,
+            status: "available" as const,
+            auth: providerAuth({
+              status: "unauthenticated",
+              host: "github.com",
+              detail: saved.failure.message,
+            }),
+          });
+        }
+        const savedToken = Result.isSuccess(saved) && saved.success.trim() !== "";
+        const signedIn =
+          appSignIn.enabled && !savedToken && (settings.signIns["github.com"] ?? "").trim() !== "";
+        const variable = environmentTokenVariable(environment);
+        const appName = GitHubClient.APP_SIGN_IN.appName;
+        const tokenSource = savedToken
+          ? "the token saved in Settings"
+          : signedIn
+            ? `the ${appName} sign-in`
+            : variable;
+        if (tokenSource === null || settings.hosts["github.com"]?.enabled === false) {
+          return offerAppSignIn(cli);
+        }
+        const viewer = yield* api
+          .rest({ host: "github.com", operation: "discovery", path: "user" })
+          .pipe(Effect.result);
+        const login = Result.isSuccess(viewer)
+          ? Option.getOrUndefined(decodeViewer(viewer.success.body))?.login
+          : undefined;
+        const accounts = cli.auth.accounts === undefined ? {} : { accounts: cli.auth.accounts };
         return offerAppSignIn({
           ...cli,
           status: "available" as const,
-          auth: providerAuth({
-            status: "unauthenticated",
-            host: "github.com",
-            detail: saved.failure.message,
-          }),
-        });
-      }
-      const savedToken = Result.isSuccess(saved) && saved.success.trim() !== "";
-      const signedIn =
-        appSignIn.enabled && !savedToken && (settings.signIns["github.com"] ?? "").trim() !== "";
-      const variable = environmentTokenVariable(environment);
-      const appName = GitHubClient.APP_SIGN_IN.appName;
-      const tokenSource = savedToken
-        ? "the token saved in Settings"
-        : signedIn
-          ? `the ${appName} sign-in`
-          : variable;
-      if (tokenSource === null || settings.hosts["github.com"]?.enabled === false) {
-        return offerAppSignIn(cli);
-      }
-      const viewer = yield* api
-        .rest({ host: "github.com", operation: "discovery", path: "user" })
-        .pipe(Effect.result);
-      const login = Result.isSuccess(viewer)
-        ? Option.getOrUndefined(decodeViewer(viewer.success.body))?.login
-        : undefined;
-      const accounts = cli.auth.accounts === undefined ? {} : { accounts: cli.auth.accounts };
-      return offerAppSignIn({
-        ...cli,
-        status: "available" as const,
-        auth: {
-          ...(login !== undefined
-            ? providerAuth({
-                status: "authenticated",
-                account: login,
-                host: "github.com",
-                detail: savedToken
-                  ? "Using the token saved in Settings; it overrides GH_TOKEN and the gh login."
-                  : signedIn
-                    ? `Signed in with ${appName}.`
-                    : `Using ${variable} from the server environment; it overrides the account chosen in Settings.`,
-              })
-            : Result.isFailure(viewer) && viewer.failure._tag !== "GitHubApiAuthenticationError"
+          auth: {
+            ...(login !== undefined
               ? providerAuth({
-                  status: "unknown",
-                  host: "github.com",
-                  detail: `Could not check ${savedToken || signedIn ? tokenSource : `the token in ${tokenSource}`}: ${viewer.failure.message}`,
-                })
-              : providerAuth({
-                  status: "unauthenticated",
+                  status: "authenticated",
+                  account: login,
                   host: "github.com",
                   detail: savedToken
-                    ? "GitHub refused the token saved in Settings. Replace or remove it in Settings → Source control & issues."
+                    ? "Using the token saved in Settings; it overrides GH_TOKEN and the gh login."
                     : signedIn
-                      ? `GitHub refused the ${appName} sign-in. Sign in again in Settings → Source control & issues.`
-                      : `GitHub refused the token in ${tokenSource}. Replace it, or unset it to use \`gh auth login\`.`,
-                })),
-          ...accounts,
-        },
-      } satisfies SourceControlProviderDiscoveryItem);
-    }),
+                      ? `Signed in with ${appName}.`
+                      : `Using ${variable} from the server environment; it overrides the account chosen in Settings.`,
+                })
+              : Result.isFailure(viewer) && viewer.failure._tag !== "GitHubApiAuthenticationError"
+                ? providerAuth({
+                    status: "unknown",
+                    host: "github.com",
+                    detail: `Could not check ${savedToken || signedIn ? tokenSource : `the token in ${tokenSource}`}: ${viewer.failure.message}`,
+                  })
+                : providerAuth({
+                    status: "unauthenticated",
+                    host: "github.com",
+                    detail: savedToken
+                      ? "GitHub refused the token saved in Settings. Replace or remove it in Settings → Source control & issues."
+                      : signedIn
+                        ? `GitHub refused the ${appName} sign-in. Sign in again in Settings → Source control & issues.`
+                        : `GitHub refused the token in ${tokenSource}. Replace it, or unset it to use \`gh auth login\`.`,
+                  })),
+            ...accounts,
+          },
+        } satisfies SourceControlProviderDiscoveryItem);
+      },
+      (effect, cwd) => withCwd(cwd, effect),
+    ),
     // Claim disabled hosts so errors identify the setting.
-    refineUnknownRemote: ({ context }) => {
+    refineUnknownRemote: ({ cwd, context }) => {
       const url = URL.parse(context.provider.baseUrl);
       if (!url?.host) return Effect.succeed(null);
       const host = gitHubApiHostForRemote(context.remoteUrl) ?? url.host;
       // A timeout or keyring failure propagates: the registry does not keep that answer.
-      return api.credential(host).pipe(
-        Effect.as(true),
-        Effect.catchTags({
-          GitHubCliMissingError: () => Effect.succeed(false),
-          GitHubHostDisabledError: () => Effect.succeed(true),
-          GitHubNotSignedInError: () => Effect.succeed(false),
-        }),
-        Effect.map((known) =>
-          known
-            ? ({
-                kind: SourceControlProviderKind.make("github"),
-                name: host === "github.com" ? "GitHub" : "GitHub Self-Hosted",
-                baseUrl: host === url.host ? context.provider.baseUrl : `https://${host}`,
-              } as const)
-            : null,
+      return withCwd(
+        cwd,
+        api.credential(host).pipe(
+          Effect.as(true),
+          Effect.catchTags({
+            GitHubCliMissingError: () => Effect.succeed(false),
+            GitHubHostDisabledError: () => Effect.succeed(true),
+            GitHubNotSignedInError: () => Effect.succeed(false),
+          }),
+          Effect.map((known) =>
+            known
+              ? ({
+                  kind: SourceControlProviderKind.make("github"),
+                  name: host === "github.com" ? "GitHub" : "GitHub Self-Hosted",
+                  baseUrl: host === url.host ? context.provider.baseUrl : `https://${host}`,
+                } as const)
+              : null,
+          ),
         ),
       );
     },
@@ -598,6 +617,7 @@ export const make = Effect.gen(function* () {
   const api = yield* GitHubRest.GitHubRest;
   const sourceControlHost = yield* SourceControlHost.SourceControlHost;
   const process = sourceControlHost.process;
+  const withCwd = GitHubCredentials.provideCredentialContext(sourceControlHost);
   const environment = yield* HostProcess.Environment;
   const git = sourceControlHost.git;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -1101,7 +1121,7 @@ export const make = Effect.gen(function* () {
     return { title: subject.title, body: subject.body ?? null };
   });
 
-  return SourceControlProvider.SourceControlProvider.of({
+  const raw = SourceControlProvider.SourceControlProvider.of({
     kind: SourceControlProviderKind.make("github"),
     refineRepositoryIdentity,
     resolveRemoteWebHost: Effect.fn("GitHubSourceControlProvider.resolveRemoteWebHost")(
@@ -1357,5 +1377,26 @@ export const make = Effect.gen(function* () {
         );
       },
     ),
+  });
+
+  const scoped =
+    <I extends { readonly cwd: string }, A, E, R>(call: (input: I) => Effect.Effect<A, E, R>) =>
+    (input: I) =>
+      withCwd(input.cwd, call(input));
+
+  return SourceControlProvider.SourceControlProvider.of({
+    ...raw,
+    createsChangeRequestsIn: scoped(raw.createsChangeRequestsIn!),
+    resolveLink: (input) => {
+      const resolved = raw.resolveLink!(input);
+      return resolved === undefined ? undefined : withCwd(input.cwd, resolved);
+    },
+    listChangeRequests: scoped(raw.listChangeRequests),
+    getChangeRequest: scoped(raw.getChangeRequest),
+    createChangeRequest: scoped(raw.createChangeRequest),
+    getRepositoryCloneUrls: scoped(raw.getRepositoryCloneUrls),
+    createRepository: scoped(raw.createRepository),
+    getDefaultBranch: scoped(raw.getDefaultBranch),
+    checkoutChangeRequest: scoped(raw.checkoutChangeRequest),
   });
 });

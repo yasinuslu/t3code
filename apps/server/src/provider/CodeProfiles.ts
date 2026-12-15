@@ -209,16 +209,31 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(CodeProfiles, make);
 
+/**
+ * Resolves `folder` to a configured code profile entry (including `root`): a
+ * `projectProfiles` override when it names a configured profile, else the
+ * deepest matching profile root (or its main checkout's).
+ */
+export const resolveCodeProfileEntry = Effect.fn("CodeProfiles.resolveCodeProfileEntry")(function* (
+  codeProfiles: CodeProfiles["Service"],
+  folder: string,
+): Effect.fn.Return<ListedCodeProfile | undefined> {
+  const listed = yield* codeProfiles.list;
+  if (listed.length === 0) return undefined;
+  const byName = new Map(listed.map((entry) => [entry.name, entry]));
+  const named = yield* codeProfiles.profileOf(folder);
+  const matched = named === undefined ? undefined : byName.get(named);
+  if (matched !== undefined) return matched;
+  const resolved = yield* codeProfiles.resolve(folder);
+  return resolved === undefined ? undefined : byName.get(resolved.name);
+});
+
 /** No profiles: every folder runs from the instance's own Claude dir. */
 export const layerEmpty = Layer.succeed(
   CodeProfiles,
   CodeProfiles.of({
-    resolve: Effect.fn("CodeProfiles.resolve")(function* () {
-      return undefined;
-    }),
-    profileOf: Effect.fn("CodeProfiles.profileOf")(function* () {
-      return undefined;
-    }),
+    resolve: Effect.fn("CodeProfiles.resolve")(() => Effect.undefined),
+    profileOf: Effect.fn("CodeProfiles.profileOf")(() => Effect.undefined),
     list: Effect.succeed([]),
     claudeConfigDirs: Effect.succeed([]),
   }),

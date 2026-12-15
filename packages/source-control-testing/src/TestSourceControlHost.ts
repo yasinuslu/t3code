@@ -21,6 +21,7 @@ export interface TestSourceControlHostOptions {
   readonly settings?: ServerSettings;
   readonly process?: Partial<SourceControlHost.SourceControlHost["Service"]["process"]>;
   readonly git?: Partial<SourceControlHost.SourceControlHost["Service"]["git"]>;
+  readonly credentialContext?: SourceControlHost.SourceControlHost["Service"]["credentialContext"];
 }
 
 export class TestSourceControlHostSettings extends Context.Service<
@@ -64,6 +65,9 @@ export const layer = (
             options.process?.run ??
             ((input) => Effect.die(`Unexpected ${input.command} run in ${input.operation}.`)),
         },
+        ...(options.credentialContext === undefined
+          ? {}
+          : { credentialContext: options.credentialContext }),
         git: { ...failingGit, ...options.git },
       });
       return Context.make(SourceControlHost.SourceControlHost, host).pipe(

@@ -478,6 +478,7 @@ const layerVcsDriverRegistry = VcsDriverRegistry.layer.pipe(Layer.provide(VcsPro
 
 const layerSourceControlProviderRegistry = SourceControlProviderRegistry.layer.pipe(
   Layer.provideMerge(SourceControlBuiltInDrivers.layer),
+  Layer.provide(layerCodeProfiles),
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(layerVcsDriverRegistry),
 );
@@ -512,6 +513,7 @@ const layerPullRequestService = PullRequestService.layer.pipe(
   Layer.provide(PullRequestFilesViewed.layer),
   Layer.provide(PullRequestReadCache.layer),
   Layer.provide(layerSourceControlProviderRegistry),
+  Layer.provide(layerCodeProfiles),
   Layer.provide(SourceControlRateLimit.layer),
 );
 
@@ -519,6 +521,7 @@ const layerPullRequestService = PullRequestService.layer.pipe(
 // instance the listing reads through.
 const layerIssueService = Layer.merge(IssueService.layer, IssueTrackerConnections.layer).pipe(
   Layer.provide(Layer.merge(IssueTrackerRegistry.layer, IssueTrackerBindings.layer)),
+  Layer.provide(layerCodeProfiles),
 );
 
 // One instance serves MCP link calls and refreshes snapshots on thread events.

@@ -315,6 +315,7 @@ export const batchKey = (context: Context.Context<GitHubGraphQlTarget>) =>
     Context.getOrElse(context, GitHubRequestPolicy.PinnedGitHubCredential, () => null)
       ?.credentialFingerprint ?? null,
     Context.getOrElse(context, SourceControlRateLimit.CredentialScope, () => ""),
+    Context.getOrElse(context, GitHubCredentials.CredentialContext, () => null)?.key ?? "",
   ]);
 
 const fromClientError = (

@@ -89,6 +89,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as CodeProfiles from "../provider/CodeProfiles.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import type { SourceControlProviderContext } from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -382,6 +383,8 @@ export interface SupportedProject {
   /** Unlike Azure repository names, remotes are unique across an organization. */
   readonly remote: string;
   readonly repositoryKey: string | null;
+  /** Code profile isolating credentials and cross-repo batches on the same host. */
+  readonly profileKey?: string | undefined;
 }
 
 interface IndexedProjectRepo {
@@ -889,6 +892,17 @@ const make = Effect.gen(function* () {
   const rateLimits = yield* SourceControlRateLimit.SourceControlRateLimit;
   const filesViewedStore = yield* PullRequestFilesViewed.PullRequestFilesViewedRepository;
   const readCache = yield* PullRequestReadCache.PullRequestReadCache;
+  const codeProfiles = Option.getOrUndefined(
+    yield* Effect.serviceOption(CodeProfiles.CodeProfiles),
+  );
+  const resolveProfileKey = (workspaceRoot: string) =>
+    codeProfiles === undefined
+      ? Effect.succeed("")
+      : CodeProfiles.resolveCodeProfileEntry(codeProfiles, workspaceRoot).pipe(
+          Effect.map((profile) => profile?.name ?? ""),
+        );
+  const viewerBucketKey = (host: string, profileKey: string | undefined) =>
+    profileKey ? `${host}\u0000${profileKey}` : host;
   const clock = yield* Clock.Clock;
 
   /**
@@ -1198,9 +1212,11 @@ const make = Effect.gen(function* () {
       }
       const registered = yield* registry.get(kind);
       const api = registered?.servesHost?.(host) === false ? null : registered;
+      const profileKey = yield* resolveProfileKey(project.workspaceRoot);
+      const viewerBucket = viewerBucketKey(host, profileKey);
       if (api !== null) {
-        const roots = viewerRoots.get(host);
-        if (roots === undefined) viewerRoots.set(host, [project.workspaceRoot]);
+        const roots = viewerRoots.get(viewerBucket);
+        if (roots === undefined) viewerRoots.set(viewerBucket, [project.workspaceRoot]);
         else if (!roots.includes(project.workspaceRoot)) roots.push(project.workspaceRoot);
       }
       const repositoryKey = api?.repositoryKey?.({ canonicalKey: identity.canonicalKey }) ?? null;
@@ -1239,6 +1255,7 @@ const make = Effect.gen(function* () {
           repositoryKey ??
           sourceControlDefinitions.repositoryKeyFromRemote(`https://${host}/${repository}`),
         repositoryKey: canonicalKey,
+        ...(profileKey === "" ? {} : { profileKey }),
       });
     }
     const topologyAfter = yield* projects.topologyRevision;
@@ -1512,6 +1529,7 @@ const make = Effect.gen(function* () {
   };
 
   type ResolvedViewer = {
+    readonly bucket: string;
     readonly host: string;
     readonly kind: SourceControlProviderKind;
     readonly viewer: string | null;
@@ -1520,7 +1538,8 @@ const make = Effect.gen(function* () {
   const viewersByHost = new Map<string, { readonly at: number; readonly result: ResolvedViewer }>();
   const viewerFlights = yield* Cache.makeWith(
     (key: string): Effect.Effect<ResolvedViewer> => {
-      const [host, kind, roots] = JSON.parse(key) as [
+      const [bucket, host, kind, roots] = JSON.parse(key) as [
+        string,
         string,
         SourceControlProviderKind,
         ReadonlyArray<string>,
@@ -1535,16 +1554,20 @@ const make = Effect.gen(function* () {
           });
           return Effect.firstSuccessOf(roots.map((cwd) => api.getViewer({ cwd, host }))).pipe(
             Effect.map((viewer) => ({
+              bucket,
               host,
               kind,
               viewer: viewer as string | null,
               error: null as PullRequestProviderError | null,
             })),
             Effect.tap((result) =>
-              Effect.map(Clock.currentTimeMillis, (at) => viewersByHost.set(host, { at, result })),
+              Effect.map(Clock.currentTimeMillis, (at) =>
+                viewersByHost.set(bucket, { at, result }),
+              ),
             ),
             Effect.catch((error) =>
               Effect.succeed({
+                bucket,
                 host,
                 kind,
                 viewer: null,
@@ -1567,27 +1590,37 @@ const make = Effect.gen(function* () {
     projects: ReadonlyArray<SupportedProject>,
     viewerRoots: WorkspaceProjects["viewerRoots"],
     options?: { readonly allowPaused: boolean },
-  ) =>
-    Effect.forEach(
-      [...new Set(projects.map(({ host }) => host))],
-      (host) =>
+  ) => {
+    const buckets = new Map<
+      string,
+      { readonly host: string; readonly projects: SupportedProject[] }
+    >();
+    for (const project of projects) {
+      const bucket = viewerBucketKey(project.host, project.profileKey);
+      const existing = buckets.get(bucket);
+      if (existing === undefined) buckets.set(bucket, { host: project.host, projects: [project] });
+      else existing.projects.push(project);
+    }
+    return Effect.forEach(
+      [...buckets.entries()],
+      ([bucket, { host, projects: forBucket }]) =>
         Effect.flatMap(Clock.currentTimeMillis, (now): Effect.Effect<ResolvedViewer> => {
-          const held = viewersByHost.get(host);
+          const held = viewersByHost.get(bucket);
           if (held !== undefined && now - held.at <= Duration.toMillis(VIEWER_CACHE_TTL)) {
             return Effect.succeed(held.result);
           }
-          const forHost = projects.filter((project) => project.host === host);
-          const api = forHost[0]!.api;
+          const api = forBucket[0]!.api;
           // Include deduplicated checkouts too; one unreadable worktree must not mark the whole host signed out.
           const roots =
-            viewerRoots.get(host) ?? forHost.map(({ project }) => project.workspaceRoot);
-          const key = JSON.stringify([host, api.kind, [...new Set(roots)].sort()]);
+            viewerRoots.get(bucket) ?? forBucket.map(({ project }) => project.workspaceRoot);
+          const key = JSON.stringify([bucket, host, api.kind, [...new Set(roots)].sort()]);
           if (options?.allowPaused === true) return Cache.get(viewerFlights, key);
           // Check pauses outside the shared lookup so background reads cannot spawn repeated failing CLIs and extend the pause.
           return rateLimits.check({ provider: api.kind, host }).pipe(
             Effect.flatMap(() => Cache.get(viewerFlights, key)),
             Effect.catch((error) =>
               Effect.succeed<ResolvedViewer>({
+                bucket,
                 host,
                 kind: api.kind,
                 viewer: null,
@@ -1605,6 +1638,7 @@ const make = Effect.gen(function* () {
         }),
       { concurrency: REPOSITORY_CONCURRENCY },
     );
+  };
 
   const matchesRowFilters = (
     item: ProviderChangeRequest,
@@ -1696,23 +1730,33 @@ const make = Effect.gen(function* () {
 
     const viewerResults = yield* resolveViewers(projects, viewerRoots);
     const viewers: Record<string, string> = {};
+    const viewersByBucket = new Map<string, string>();
+    const resultsByHost = new Map<string, ResolvedViewer[]>();
     for (const result of viewerResults) {
-      if (result.viewer !== null) viewers[result.host] = result.viewer;
+      if (result.viewer !== null) {
+        viewersByBucket.set(result.bucket, result.viewer);
+        viewers[result.host] ??= result.viewer;
+      }
+      const list = resultsByHost.get(result.host);
+      if (list === undefined) resultsByHost.set(result.host, [result]);
+      else list.push(result);
     }
 
     const providers: ReadonlyArray<PullRequestProviderSummary> = [
-      ...viewerResults.map((result) => {
-        const capabilities = projects.find((project) => project.host === result.host)?.api
-          .capabilities;
+      ...[...resultsByHost.entries()].map(([host, results]) => {
+        const configured = results.some((result) => result.viewer !== null);
+        const firstError = results.find((result) => result.error !== null)?.error ?? null;
+        const capabilities = projects.find((project) => project.host === host)?.api.capabilities;
         return {
-          host: result.host,
-          kind: result.kind,
+          host,
+          kind: results[0]!.kind,
           searchesOnHost: capabilities?.search ?? false,
           actions: capabilities?.actions ?? [],
-          projectCount: projectCounts.get(result.host) ?? 1,
-          projectIds: refinedProjectIdsByHost.get(result.host),
-          configured: result.viewer !== null,
-          detail: result.error === null ? null : providerDetail(requirementOf, result.error),
+          projectCount: projectCounts.get(host) ?? 1,
+          projectIds: refinedProjectIdsByHost.get(host),
+          configured,
+          detail:
+            configured || firstError === null ? null : providerDetail(requirementOf, firstError),
         };
       }),
       ...[...unimplemented].map(([host, { kind, projectCount }]) => ({
@@ -1731,15 +1775,19 @@ const make = Effect.gen(function* () {
       continuation === null
         ? projects
         : projects.filter(({ cursorKey }) => continuation.has(cursorKey));
-    const readable = selected.filter(({ host }) => viewers[host] !== undefined);
+    const viewerForProject = (project: SupportedProject) =>
+      viewersByBucket.get(viewerBucketKey(project.host, project.profileKey));
+    const readable = selected.filter((project) => viewerForProject(project) !== undefined);
     const unreadable = selected
-      .filter(({ host }) => viewers[host] === undefined)
-      .map(({ project, repository, host }) => ({
-        projectId: project.id,
-        projectTitle: project.title,
+      .filter((project) => viewerForProject(project) === undefined)
+      .map((entry) => ({
+        projectId: entry.project.id,
+        projectTitle: entry.project.title,
         message: repositoryReadError(
-          repository,
-          viewerResults.find((result) => result.host === host)?.error,
+          entry.repository,
+          viewerResults.find(
+            (result) => result.bucket === viewerBucketKey(entry.host, entry.profileKey),
+          )?.error,
         ),
       }));
     if (readable.length === 0) {
@@ -1776,7 +1824,7 @@ const make = Effect.gen(function* () {
       cursor: ListCursor | undefined,
     ): Effect.Effect<RepositoryBatch> => {
       {
-        const viewer = viewers[project.host]!;
+        const viewer = viewerForProject(project)!;
         const key = project.cursorKey;
         return project.api
           .listChangeRequests({
@@ -1889,7 +1937,7 @@ const make = Effect.gen(function* () {
       const separately = () =>
         Effect.forEach(chunk, readRepository, { concurrency: REPOSITORY_CONCURRENCY });
       if (readAcross === undefined) return separately();
-      const viewer = viewers[first.host]!;
+      const viewer = viewerForProject(first)!;
       const cursor = cursorOf(first);
       return readAcross({
         cwd: first.project.workspaceRoot,
@@ -1975,7 +2023,7 @@ const make = Effect.gen(function* () {
         separate.push(project);
         continue;
       }
-      const key = `${project.host}\n${cursorOf(project)?.updatedBefore ?? ""}`;
+      const key = `${project.host}\n${project.profileKey ?? ""}\n${cursorOf(project)?.updatedBefore ?? ""}`;
       const group = together.get(key);
       if (group === undefined) together.set(key, [project]);
       else group.push(project);
@@ -3241,8 +3289,9 @@ const make = Effect.gen(function* () {
     }
     const byHost = new Map<string, Array<{ project: SupportedProject; number: number }>>();
     for (const entry of wanted.values()) {
-      const held = byHost.get(entry.project.host);
-      if (held === undefined) byHost.set(entry.project.host, [entry]);
+      const key = viewerBucketKey(entry.project.host, entry.project.profileKey);
+      const held = byHost.get(key);
+      if (held === undefined) byHost.set(key, [entry]);
       else held.push(entry);
     }
     const stats = yield* Effect.forEach(

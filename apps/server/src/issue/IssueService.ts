@@ -60,6 +60,7 @@ import { parseUrl } from "@t3tools/shared/url";
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as CodeProfiles from "../provider/CodeProfiles.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
@@ -87,7 +88,14 @@ class DetailRead implements Equal.Equal {
 
 /** One issue as one tracker account sees it; the host's credential is the server's own. */
 function detailCacheKey(project: ProjectTrackerBinding, key: string): string {
-  return [project.tracker, project.host, project.accountId ?? "", project.scope, key]
+  return [
+    project.tracker,
+    project.host,
+    project.accountId ?? "",
+    project.profileScope ?? "",
+    project.scope,
+    key,
+  ]
     .map((part) => part.toLowerCase())
     .join(" ");
 }
@@ -114,6 +122,8 @@ interface ProjectTrackerBinding {
   readonly scope: string;
   /** The standalone tracker account the scope is read with; null for git hosts and first accounts. */
   readonly accountId: IssueTrackerAccountId | null;
+  /** Code profile isolating git-host credentials on the same host (undefined when unused). */
+  readonly profileScope?: string | undefined;
 }
 
 /** A project the registry has a tracker for, ready to serve reads and writes. */
@@ -128,11 +138,13 @@ interface SupportedProject extends ProjectTrackerBinding {
  */
 function resolveGitHostBindings(
   project: OrchestrationProjectShell,
+  profileScope?: string | undefined,
 ): ReadonlyArray<ProjectTrackerBinding> {
   return sourceControlDefinitions.issueBindings(project.repositoryIdentity).map((binding) => ({
     ...binding,
     tracker: IssueTrackerKind.make(binding.tracker),
     accountId: null,
+    ...(profileScope === undefined ? {} : { profileScope }),
   }));
 }
 
@@ -149,13 +161,17 @@ function findStandaloneIssueUrl(trackers: ReadonlyArray<StandaloneIssueTrackerAp
 /** Lower case, so a scope keeps its cursor whichever project's spelling is read. Clients group by the leading host. */
 function listCursorKey(project: ProjectTrackerBinding): string {
   const scope = project.scope.toLowerCase();
-  return project.accountId === null
+  const qualifier = project.accountId ?? project.profileScope;
+  return qualifier === null || qualifier === undefined
     ? `${project.host} ${scope}`
-    : `${project.host} ${project.accountId}/${scope}`;
+    : `${project.host} ${qualifier}/${scope}`;
 }
 
 function viewerKey(project: ProjectTrackerBinding): string {
-  return project.accountId === null ? project.host : `${project.host} ${project.accountId}`;
+  const qualifier = project.accountId ?? project.profileScope;
+  return qualifier === null || qualifier === undefined
+    ? project.host
+    : `${project.host} ${qualifier}`;
 }
 
 function isTrackerUnusable(error: IssueTrackerError): boolean {
@@ -249,6 +265,15 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
   const bindings = yield* IssueTrackerBindings.IssueTrackerBindingsRepository;
+  const codeProfiles = Option.getOrUndefined(
+    yield* Effect.serviceOption(CodeProfiles.CodeProfiles),
+  );
+  const resolveProfileScope = (workspaceRoot: string) =>
+    codeProfiles === undefined
+      ? Effect.succeed(undefined as string | undefined)
+      : CodeProfiles.resolveCodeProfileEntry(codeProfiles, workspaceRoot).pipe(
+          Effect.map((profile) => profile?.name),
+        );
   const details = yield* Cache.makeWith((read: DetailRead) => read.lookup, {
     capacity: DETAIL_CACHE_CAPACITY,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? DETAIL_CACHE_TTL : Duration.zero),
@@ -281,13 +306,16 @@ const make = Effect.gen(function* () {
     project: OrchestrationProjectShell,
     binding: IssueTrackerProjectBinding | undefined,
   ) =>
-    (project.repositoryIdentity != null
-      ? Effect.succeed(project.repositoryIdentity)
-      : repositoryIdentities.resolve(project.workspaceRoot)
-    ).pipe(
-      Effect.zipWith(resolveStandaloneBindings(binding), (repositoryIdentity, standalone) => [
+    Effect.all([
+      project.repositoryIdentity != null
+        ? Effect.succeed(project.repositoryIdentity)
+        : repositoryIdentities.resolve(project.workspaceRoot),
+      resolveStandaloneBindings(binding),
+      resolveProfileScope(project.workspaceRoot),
+    ]).pipe(
+      Effect.map(([repositoryIdentity, standalone, profileScope]) => [
         ...standalone,
-        ...resolveGitHostBindings({ ...project, repositoryIdentity }),
+        ...resolveGitHostBindings({ ...project, repositoryIdentity }, profileScope),
       ]),
     );
 
