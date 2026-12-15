@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { GraphQLClient, GraphQLClientError, GraphQLGroup } from "effect/graphql";
@@ -15,7 +16,9 @@ import {
   type IssueInvolvementFilter,
   type IssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
+import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -141,6 +144,10 @@ const group = GraphQLGroup.merge(
 
 export const make = Effect.gen(function* () {
   const api = yield* GitHubRest.GitHubRest;
+  const sourceControlHost = Option.getOrUndefined(
+    yield* Effect.serviceOption(SourceControlHost.SourceControlHost),
+  );
+  const withCwd = GitHubCredentials.provideCredentialContext(sourceControlHost);
   const client = yield* GraphQLClient.make(group).pipe(Effect.provide(GitHubGraphQlClient.layer));
 
   const fail =
@@ -232,7 +239,7 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  return {
+  const tracker = {
     kind: KIND,
     capabilities: CAPABILITIES,
 
@@ -597,5 +604,27 @@ export const make = Effect.gen(function* () {
             : Effect.succeed(toIssueCandidates(repository)),
         ),
       ),
+  } satisfies IssueTrackerApi;
+
+  const scoped =
+    <I extends { readonly cwd: string }, A, E, R>(call: (input: I) => Effect.Effect<A, E, R>) =>
+    (input: I) =>
+      withCwd(input.cwd, call(input));
+
+  return {
+    kind: tracker.kind,
+    capabilities: tracker.capabilities,
+    getViewer: scoped(tracker.getViewer),
+    listIssues: scoped(tracker.listIssues),
+    getIssue: scoped(tracker.getIssue),
+    getIssueLink: scoped(tracker.getIssueLink),
+    getComments: scoped(tracker.getComments),
+    create: scoped(tracker.create),
+    comment: scoped(tracker.comment),
+    update: scoped(tracker.update),
+    setState: scoped(tracker.setState),
+    setReaction: scoped(tracker.setReaction),
+    listTemplates: scoped(tracker.listTemplates),
+    listCandidates: scoped(tracker.listCandidates),
   } satisfies IssueTrackerApi;
 });

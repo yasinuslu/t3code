@@ -6,6 +6,7 @@ import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import type {
   PullRequestActor,
   PullRequestCapabilities,
@@ -14,7 +15,9 @@ import type {
   PullRequestViewerPermissions,
 } from "@t3tools/contracts";
 
+import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import {
@@ -249,10 +252,11 @@ class SearchCoverage {
 
   constructor(
     host: string,
+    credentialKey: string,
     repository: string,
     lookup: Effect.Effect<boolean, GitHubPullRequestApi.GitHubPullRequestApiError>,
   ) {
-    this.key = `${host.toLowerCase()}\n${repository.trim().toLowerCase()}`;
+    this.key = `${host.toLowerCase()}\n${credentialKey}\n${repository.trim().toLowerCase()}`;
     this.lookup = lookup;
   }
 
@@ -266,6 +270,11 @@ class SearchCoverage {
 
 export const make = Effect.gen(function* () {
   const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+  const sourceControlHost = Option.getOrUndefined(
+    yield* Effect.serviceOption(SourceControlHost.SourceControlHost),
+  );
+  const withCwd = GitHubCredentials.provideCredentialContext(sourceControlHost);
+  const withCwdStream = GitHubCredentials.provideCredentialContextStream(sourceControlHost);
 
   // A cold list can start GitHub's calculation. Recheck just unresolved IDs once,
   // without fetching reviews, checks and diff stats or forking a fiber per row.
@@ -311,10 +320,12 @@ export const make = Effect.gen(function* () {
   });
   const coverageOf = (
     input: Parameters<NonNullable<PullRequestProviderApi["listChangeRequestsAcross"]>>[0],
+    credentialKey: string,
     repository: string,
   ) =>
     new SearchCoverage(
       input.host,
+      credentialKey,
       repository,
       Effect.suspend(() =>
         cli.searchPullRequests({
@@ -332,10 +343,11 @@ export const make = Effect.gen(function* () {
     input: Parameters<NonNullable<PullRequestProviderApi["listChangeRequestsAcross"]>>[0],
     batch: GitHubPullRequestApi.GitHubPullRequestSearchBatch,
   ) {
+    const credentialKey = (yield* GitHubCredentials.CredentialContext)?.key ?? "";
     // A repository a page has rows for is covered without asking.
     yield* Effect.forEach(
       batch.items,
-      (item) => Cache.set(searchCoverage, coverageOf(input, item.repository), true),
+      (item) => Cache.set(searchCoverage, coverageOf(input, credentialKey, item.repository), true),
       { discard: true },
     );
     const answered = new Set(batch.items.map((item) => item.repository.trim().toLowerCase()));
@@ -349,7 +361,7 @@ export const make = Effect.gen(function* () {
     return yield* Effect.filter(
       silent,
       (repository) =>
-        Cache.get(searchCoverage, coverageOf(input, repository)).pipe(
+        Cache.get(searchCoverage, coverageOf(input, credentialKey, repository)).pipe(
           Effect.map((covered) => !covered),
           Effect.orElseSucceed(() => true),
         ),
@@ -870,5 +882,53 @@ export const make = Effect.gen(function* () {
         .pipe(Effect.mapError(fail("setThreadResolution"))),
   };
 
-  return provider;
+  const scoped =
+    <I extends { readonly cwd: string }, Rest extends ReadonlyArray<unknown>, A, E, R>(
+      call: (input: I, ...rest: Rest) => Effect.Effect<A, E, R>,
+    ) =>
+    (input: I, ...rest: Rest) =>
+      withCwd(input.cwd, call(input, ...rest));
+
+  return {
+    ...provider,
+    getRoutingIdentity: scoped(provider.getRoutingIdentity!),
+    withVerifiedCredential: (input, use) =>
+      withCwd(input.cwd, provider.withVerifiedCredential!(input, use)),
+    getViewer: scoped(provider.getViewer),
+    listChangeRequests: scoped(provider.listChangeRequests),
+    listChangeRequestsAcross: scoped(provider.listChangeRequestsAcross!),
+    listChangeRequestStats: scoped(provider.listChangeRequestStats!),
+    getChangeRequestSummary: scoped(provider.getChangeRequestSummary!),
+    getChangeRequestStack: scoped(provider.getChangeRequestStack!),
+    getChangeRequestWatchFingerprint: scoped(provider.getChangeRequestWatchFingerprint!),
+    changeRequestEvents: (input) => withCwdStream(input.cwd, provider.changeRequestEvents!(input)),
+    getChangeRequestPreview: scoped(provider.getChangeRequestPreview!),
+    getChangeRequestChecks: scoped(provider.getChangeRequestChecks!),
+    getChangeRequest: scoped(provider.getChangeRequest),
+    getChangeRequestActivity: scoped(provider.getChangeRequestActivity),
+    getReviewThreadComments: scoped(provider.getReviewThreadComments!),
+    getViewerPermissions: scoped(provider.getViewerPermissions!),
+    getDiff: scoped(provider.getDiff),
+    getDiffFileContents: scoped(provider.getDiffFileContents!),
+    getFilesViewed: scoped(provider.getFilesViewed!),
+    getFileStats: scoped(provider.getFileStats!),
+    setFilesViewed: scoped(provider.setFilesViewed!),
+    listReviewerCandidates: scoped(provider.listReviewerCandidates!),
+    setReviewerRequest: scoped(provider.setReviewerRequest!),
+    listLabelCandidates: scoped(provider.listLabelCandidates!),
+    listRepositoryLabels: scoped(provider.listRepositoryLabels!),
+    searchRepositoryAuthors: scoped(provider.searchRepositoryAuthors!),
+    searchRepositoryReferences: scoped(provider.searchRepositoryReferences!),
+    setLabels: scoped(provider.setLabels!),
+    runAction: scoped(provider.runAction),
+    getCheckLogs: scoped(provider.getCheckLogs!),
+    rerunChecks: scoped(provider.rerunChecks!),
+    updateChangeRequest: scoped(provider.updateChangeRequest!),
+    comment: scoped(provider.comment),
+    updateComment: scoped(provider.updateComment!),
+    submitReview: scoped(provider.submitReview!),
+    replyToThread: scoped(provider.replyToThread!),
+    setReaction: scoped(provider.setReaction!),
+    setThreadResolution: scoped(provider.setThreadResolution!),
+  } satisfies PullRequestProviderApi;
 });

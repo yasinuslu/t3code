@@ -28,6 +28,7 @@ import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import * as CodeProfiles from "../provider/CodeProfiles.ts";
 import * as IssueService from "./IssueService.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
@@ -815,6 +816,82 @@ describe("IssueService with a standalone tracker", () => {
         _tag: "IssueOperationError",
         operation: "listProjects",
       });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("isolates issue viewers and detail caches per code profile on the same host", () =>
+    Effect.gen(function* () {
+      const viewerCwds: string[] = [];
+      const detailCwds: string[] = [];
+      const projects = [
+        project({ id: "personal-app", repository: "personal-org/app" }),
+        project({ id: "work-app", repository: "work-org/app" }),
+      ];
+      const profileLayer = Layer.succeed(
+        CodeProfiles.CodeProfiles,
+        CodeProfiles.CodeProfiles.of({
+          list: Effect.succeed([
+            { name: "personal", root: "/w/personal-app", claudeConfigDir: undefined },
+            { name: "work", root: "/w/work-app", claudeConfigDir: undefined },
+          ]),
+          profileOf: (folder) => Effect.succeed(folder.includes("work-app") ? "work" : "personal"),
+          resolve: (folder) =>
+            Effect.succeed({
+              name: folder.includes("work-app") ? "work" : "personal",
+              claudeConfigDir: undefined,
+            }),
+          claudeConfigDirs: Effect.succeed([]),
+        }),
+      );
+      const service = yield* makeService({
+        projects,
+        trackers: [
+          fakeTracker({
+            getViewer: (input) =>
+              Effect.sync(() => {
+                viewerCwds.push(input.cwd);
+                return input.cwd.includes("work-app") ? "work-user" : "personal-user";
+              }),
+            listIssues: (input) =>
+              Effect.succeed({
+                items: [issue(input.scope === "work-org/app" ? "46" : "12")],
+                nextCursor: null,
+              }),
+            getIssue: (input) =>
+              Effect.sync(() => {
+                detailCwds.push(input.cwd);
+                return {
+                  ...issue(input.key),
+                  title: input.cwd.includes("work-app") ? "Work issue 46" : "Personal issue 46",
+                };
+              }),
+          }),
+        ],
+      }).pipe(Effect.provide(profileLayer));
+
+      const listed = yield* service.list({ state: "open", involvement: "assigned" });
+      expect(viewerCwds.sort()).toEqual(["/w/personal-app", "/w/work-app"]);
+      expect(listed.viewers).toEqual({
+        "github.com personal": "personal-user",
+        "github.com work": "work-user",
+      });
+
+      // Reading the same external repo/issue from two profiles must not share a cached answer.
+      const fromPersonal = yield* service.detail({
+        projectId: "personal-app" as ProjectId,
+        tracker: GITHUB,
+        scope: "shared/repo",
+        key: "46",
+      });
+      const fromWork = yield* service.detail({
+        projectId: "work-app" as ProjectId,
+        tracker: GITHUB,
+        scope: "shared/repo",
+        key: "46",
+      });
+      expect(fromPersonal.title).toBe("Personal issue 46");
+      expect(fromWork.title).toBe("Work issue 46");
+      expect(detailCwds).toEqual(["/w/personal-app", "/w/work-app"]);
     }).pipe(Effect.scoped),
   );
 });

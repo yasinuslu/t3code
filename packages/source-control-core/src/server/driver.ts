@@ -29,6 +29,8 @@ export interface SourceControlMediaRequest {
   readonly headers: Readonly<Record<string, string>>;
   /** `owner/name` of the change request the media is in, else of the checkout it was shown in. */
   readonly repository?: string;
+  /** Workspace path the media request belongs to, for per-profile credentials. */
+  readonly cwd?: string;
 }
 
 /** The server side of a definition's `credentials.appSignIn`. */

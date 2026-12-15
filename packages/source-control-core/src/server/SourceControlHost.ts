@@ -62,6 +62,13 @@ export interface SourceControlGitRemoteBranch {
   readonly remoteBranch: string;
 }
 
+/** Workspace-scoped credential context (e.g. a code profile's root dir and env). */
+export interface SourceControlCredentialContext {
+  readonly key: string;
+  readonly cwd: string;
+  readonly env?: NodeJS.ProcessEnv;
+}
+
 export class SourceControlHost extends Context.Service<
   SourceControlHost,
   {
@@ -85,6 +92,10 @@ export class SourceControlHost extends Context.Service<
         input: SourceControlProcessInput,
       ) => Effect.Effect<SourceControlProcessOutput, VcsError>;
     };
+    /** Resolves a workspace's credential context (e.g. code profile) when credentials differ by tree. */
+    readonly credentialContext?: (
+      cwd: string,
+    ) => Effect.Effect<SourceControlCredentialContext | undefined>;
     readonly git: {
       readonly execute: (input: {
         readonly operation: string;

@@ -1,6 +1,8 @@
 import type { SourceControlMediaRequest } from "@t3tools/source-control-core/server/driver";
+import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import {
   FetchHttpClient,
@@ -67,6 +69,10 @@ const uploadRepository = (request: SourceControlMediaRequest) => {
 export const make = Effect.gen(function* () {
   const credentials = yield* GitHubCredentials.GitHubCredentials;
   const rest = yield* GitHubRest.GitHubRest;
+  const sourceControlHost = Option.getOrUndefined(
+    yield* Effect.serviceOption(SourceControlHost.SourceControlHost),
+  );
+  const withCwd = GitHubCredentials.provideCredentialContext(sourceControlHost);
   const httpClient = HttpClient.withScope(yield* HttpClient.HttpClient);
   const signedUrls = new Map<string, { readonly at: number; readonly url: string }>();
 
@@ -144,7 +150,9 @@ export const make = Effect.gen(function* () {
     return null;
   });
 
-  return Effect.fn("GitHubMediaFetch.fetchMedia")(function* (request: SourceControlMediaRequest) {
+  const fetchMedia = Effect.fn("GitHubMediaFetch.fetchMedia")(function* (
+    request: SourceControlMediaRequest,
+  ) {
     const signedIn = yield* credential;
     const repository = signedIn === null ? undefined : uploadRepository(request);
     const cacheKey =
@@ -203,4 +211,5 @@ export const make = Effect.gen(function* () {
     }
     return media;
   });
+  return (request: SourceControlMediaRequest) => withCwd(request.cwd, fetchMedia(request));
 });

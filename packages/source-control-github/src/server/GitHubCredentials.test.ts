@@ -295,4 +295,114 @@ describe("GitHubCredentials", () => {
       expect(calls).toEqual([]);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect(
+    "isolates gh lookups, cache entries, and invalidation per workspace credential context",
+    () => {
+      vi.stubEnv("GH_TOKEN", "server-wide-env-token");
+      const seen: Array<{
+        readonly cwd: string;
+        readonly args: ReadonlyArray<string>;
+        readonly env: NodeJS.ProcessEnv | undefined;
+      }> = [];
+      const layer = GitHubCredentials.layer.pipe(
+        Layer.provideMerge(
+          TestSourceControlHost.layer({
+            process: {
+              run: (input) =>
+                Effect.sync(() => {
+                  seen.push({ cwd: input.cwd, args: input.args, env: input.env });
+                  const isWork = input.cwd === "/profiles/work";
+                  if (input.args[0] === "config") {
+                    return {
+                      exitCode: ChildProcessSpawner.ExitCode(0),
+                      stdout: isWork ? "work-user\n" : "personal-user\n",
+                      stderr: "",
+                      stdoutTruncated: false,
+                      stderrTruncated: false,
+                    };
+                  }
+                  // Simulate work using a wrapper-injected GH_TOKEN where `--user` exits empty.
+                  if (isWork && input.args.includes("--user")) {
+                    return {
+                      exitCode: ChildProcessSpawner.ExitCode(0),
+                      stdout: "",
+                      stderr: "",
+                      stdoutTruncated: false,
+                      stderrTruncated: false,
+                    };
+                  }
+                  return {
+                    exitCode: ChildProcessSpawner.ExitCode(0),
+                    stdout: isWork ? "work-token\n" : "personal-token\n",
+                    stderr: "",
+                    stdoutTruncated: false,
+                    stderrTruncated: false,
+                  };
+                }),
+            },
+          }),
+        ),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(FileSystem.layerNoop({})),
+        Layer.provide(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => Effect.die(`Unexpected request to ${request.url}`)),
+          ),
+        ),
+      );
+      const personalCtx: SourceControlHost.SourceControlCredentialContext = {
+        key: "profile:personal",
+        cwd: "/profiles/personal",
+        env: { GH_PROFILE: "", GH_TOKEN: "" },
+      };
+      const workCtx: SourceControlHost.SourceControlCredentialContext = {
+        key: "profile:work",
+        cwd: "/profiles/work",
+        env: { GH_PROFILE: "", GH_TOKEN: "" },
+      };
+      return Effect.gen(function* () {
+        const credentials = yield* GitHubCredentials.GitHubCredentials;
+        // Without a profile context, server-wide GH_TOKEN still applies.
+        const ambient = yield* credentials.get("github.com");
+        expect(Redacted.value(ambient.token)).toBe("server-wide-env-token");
+        expect(ambient.source).toBe("env");
+
+        // Each profile resolves via its own cwd/env and ignores the server-wide GH_TOKEN.
+        const personal = yield* credentials
+          .get("github.com")
+          .pipe(Effect.provideService(GitHubCredentials.CredentialContext, personalCtx));
+        const work = yield* credentials
+          .get("github.com")
+          .pipe(Effect.provideService(GitHubCredentials.CredentialContext, workCtx));
+        expect(Redacted.value(personal.token)).toBe("personal-token");
+        expect(personal.account).toBe("personal-user");
+        expect(Redacted.value(work.token)).toBe("work-token");
+        expect(work.source).toBe("gh");
+
+        expect(seen.filter((call) => call.cwd === "/profiles/personal").length).toBeGreaterThan(0);
+        expect(seen.filter((call) => call.cwd === "/profiles/work").length).toBeGreaterThan(0);
+        for (const call of seen) {
+          expect(call.env?.GH_PROFILE).toBe("");
+          expect(call.env?.GH_TOKEN).toBe("");
+        }
+
+        // Invalidating work does not evict personal.
+        const callsBeforeInvalidate = seen.length;
+        yield* credentials
+          .invalidate("github.com")
+          .pipe(Effect.provideService(GitHubCredentials.CredentialContext, workCtx));
+        yield* credentials
+          .get("github.com")
+          .pipe(Effect.provideService(GitHubCredentials.CredentialContext, personalCtx));
+        expect(seen.length).toBe(callsBeforeInvalidate);
+
+        yield* credentials
+          .get("github.com")
+          .pipe(Effect.provideService(GitHubCredentials.CredentialContext, workCtx));
+        expect(seen.length).toBeGreaterThan(callsBeforeInvalidate);
+      }).pipe(Effect.provide(layer));
+    },
+  );
 });

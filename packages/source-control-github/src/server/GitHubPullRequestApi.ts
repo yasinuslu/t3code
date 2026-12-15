@@ -51,6 +51,7 @@ import {
 } from "@t3tools/contracts";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubPullRequestEvents from "./gitHubPullRequestEvents.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -1180,6 +1181,7 @@ export const make = Effect.gen(function* () {
   const policy = yield* GitHubRequestPolicy.GitHubRequestPolicy;
   const httpClient = yield* HttpClient.HttpClient;
   const sourceControlHost = yield* SourceControlHost.SourceControlHost;
+  const withCwd = GitHubCredentials.provideCredentialContext(sourceControlHost);
   const fileSystem = yield* FileSystem.FileSystem;
   const revalidateChecks = yield* makeChecksRevalidator;
   const client = yield* GraphQLClient.make(PullRequestGraphQLGroup).pipe(
@@ -1284,18 +1286,21 @@ export const make = Effect.gen(function* () {
     input,
     use,
   ) =>
-    captureVerifiedCredential(input).pipe(
-      Effect.flatMap(({ host, token, source, accountId, viewer, credentialFingerprint }) =>
-        use({ accountId, viewer, credentialFingerprint }).pipe(
-          Effect.provideService(SourceControlRateLimit.CredentialScope, credentialFingerprint),
-          Effect.provideService(GitHubRequestPolicy.PinnedGitHubCredential, {
-            host,
-            token,
-            credentialFingerprint,
-            ...(source === undefined ? {} : { source }),
-            // Verified above, so a not-found under this pin can name the account exactly.
-            account: viewer,
-          }),
+    withCwd(
+      input.cwd,
+      captureVerifiedCredential(input).pipe(
+        Effect.flatMap(({ host, token, source, accountId, viewer, credentialFingerprint }) =>
+          use({ accountId, viewer, credentialFingerprint }).pipe(
+            Effect.provideService(SourceControlRateLimit.CredentialScope, credentialFingerprint),
+            Effect.provideService(GitHubRequestPolicy.PinnedGitHubCredential, {
+              host,
+              token,
+              credentialFingerprint,
+              ...(source === undefined ? {} : { source }),
+              // Verified above, so a not-found under this pin can name the account exactly.
+              account: viewer,
+            }),
+          ),
         ),
       ),
     );
@@ -2141,7 +2146,7 @@ export const make = Effect.gen(function* () {
     batchKey: GitHubGraphQlClient.batchKey,
   }).pipe(RequestResolver.batchN(FILES_VIEWED_PER_REQUEST));
 
-  return GitHubPullRequestApi.of({
+  const raw = GitHubPullRequestApi.of({
     withVerifiedCredential,
     revalidateChecks,
     getRoutingIdentity,
@@ -3713,6 +3718,55 @@ export const make = Effect.gen(function* () {
         }),
       );
     }),
+  });
+
+  const scoped =
+    <I extends { readonly cwd: string }, Rest extends ReadonlyArray<unknown>, A, E, R>(
+      call: (input: I, ...rest: Rest) => Effect.Effect<A, E, R>,
+    ) =>
+    (input: I, ...rest: Rest) =>
+      withCwd(input.cwd, call(input, ...rest));
+
+  return GitHubPullRequestApi.of({
+    ...raw,
+    getRoutingIdentity: scoped(raw.getRoutingIdentity),
+    getViewerLogin: scoped(raw.getViewerLogin),
+    listPullRequests: scoped(raw.listPullRequests),
+    searchPullRequests: scoped(raw.searchPullRequests),
+    listMergeability: scoped(raw.listMergeability),
+    listPullRequestStats: scoped(raw.listPullRequestStats),
+    getPullRequestSummary: scoped(raw.getPullRequestSummary),
+    getPullRequestWatchFingerprint: scoped(raw.getPullRequestWatchFingerprint),
+    getPullRequestDetail: scoped(raw.getPullRequestDetail),
+    getPullRequestPreview: scoped(raw.getPullRequestPreview),
+    listWorkflowRunsRequiringApproval: scoped(raw.listWorkflowRunsRequiringApproval),
+    listUnfinishedWorkflowRuns: scoped(raw.listUnfinishedWorkflowRuns),
+    getPullRequestStack: scoped(raw.getPullRequestStack),
+    getPullRequestConversation: scoped(raw.getPullRequestConversation),
+    getPullRequestActivity: scoped(raw.getPullRequestActivity),
+    getPullRequestDiff: scoped(raw.getPullRequestDiff),
+    getPullRequestDiffFileContents: scoped(raw.getPullRequestDiffFileContents),
+    getPullRequestFilesViewed: scoped(raw.getPullRequestFilesViewed),
+    getPullRequestFileStats: scoped(raw.getPullRequestFileStats),
+    setPullRequestFilesViewed: scoped(raw.setPullRequestFilesViewed),
+    listReviewThreadComments: scoped(raw.listReviewThreadComments),
+    getReviewThreadComments: scoped(raw.getReviewThreadComments),
+    getViewerAccess: scoped(raw.getViewerAccess),
+    listReviewerCandidates: scoped(raw.listReviewerCandidates),
+    setReviewerRequest: scoped(raw.setReviewerRequest),
+    listLabelCandidates: scoped(raw.listLabelCandidates),
+    listRepositoryLabels: scoped(raw.listRepositoryLabels),
+    searchRepositoryAuthors: scoped(raw.searchRepositoryAuthors),
+    searchRepositoryReferences: scoped(raw.searchRepositoryReferences),
+    setLabels: scoped(raw.setLabels),
+    runPullRequestAction: scoped(raw.runPullRequestAction),
+    commentOnPullRequest: scoped(raw.commentOnPullRequest),
+    submitReview: scoped(raw.submitReview),
+    replyToReviewThread: scoped(raw.replyToReviewThread),
+    setReviewThreadResolution: scoped(raw.setReviewThreadResolution),
+    setReaction: scoped(raw.setReaction),
+    updatePullRequest: scoped(raw.updatePullRequest),
+    updateComment: scoped(raw.updateComment),
   });
 });
 
