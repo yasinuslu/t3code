@@ -60,6 +60,7 @@ const RAIL_BUTTON_CLASS_NAME =
 const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   entry: ProviderInstanceEntry;
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  badgeText: string | undefined;
   selected: boolean;
   hovered: boolean;
   disabledInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
@@ -119,6 +120,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
         acpRegistryAgentId={props.entry.acpRegistryAgentId}
         acpRegistryIconUrl={props.entry.acpRegistryIconUrl}
         showBadge={showInstanceBadge}
+        badgeText={props.badgeText}
         className="size-6 z-30"
         iconClassName="size-5"
         indicatorBackground={
@@ -161,6 +163,8 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   onSelectInstance: (instanceId: ModelPickerRailSelection) => void;
   onFocusSearch: () => void;
   instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  /** Resolved over the picker's full instance list, so the rail matches the rows and trigger. */
+  badgeTextByInstanceId: ReadonlyMap<ProviderInstanceId, string>;
   showFavorites?: boolean;
   /** Tooltip of the "Auto balance" entry; the entry is only rendered when it is set. */
   autoBalanceTooltip?: string;
@@ -285,6 +289,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
               key={entry.instanceId}
               entry={entry}
               instanceEntries={props.instanceEntries}
+              badgeText={props.badgeTextByInstanceId.get(entry.instanceId)}
               selected={props.selectedInstanceId === entry.instanceId}
               hovered={hoveredInstanceId === entry.instanceId}
               disabledInstanceIds={props.disabledInstanceIds}
