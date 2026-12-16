@@ -309,7 +309,9 @@ const make = Effect.gen(function* () {
     Effect.all([
       project.repositoryIdentity != null
         ? Effect.succeed(project.repositoryIdentity)
-        : repositoryIdentities.resolve(project.workspaceRoot),
+        : repositoryIdentities
+            .resolve(project.workspaceRoot)
+            .pipe(Effect.orElseSucceed(() => null)),
       resolveStandaloneBindings(binding),
       resolveProfileScope(project.workspaceRoot),
     ]).pipe(
