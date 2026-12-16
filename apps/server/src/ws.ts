@@ -55,6 +55,7 @@ import {
   ProviderDriverKind,
   type RpcScopeAuthorization,
   type ScheduledTaskListResult,
+  type HomeWidgetListResult,
   WorkflowRequestError,
   AuthSessionId,
   ClientConnectionMethod,
@@ -164,6 +165,7 @@ import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
+import * as HomeWidgets from "./homeWidgets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
@@ -2305,6 +2307,12 @@ const makeProfileLockGuards = Effect.fn("ws.makeProfileLockGuards")(function* (
           : { ...result, tasks: result.tasks.filter((task) => visible.has(task.projectId)) },
       ),
     );
+  const filterHomeWidgets = (result: HomeWidgetListResult) =>
+    profileLock === null
+      ? Effect.succeed(result)
+      : Effect.filter(result.widgets, (widget) =>
+          widget.threadId === undefined ? Effect.succeed(true) : isThreadVisible(widget.threadId),
+        ).pipe(Effect.map((widgets) => ({ ...result, widgets })));
   const scopePullRequestInput = <I extends PullRequestListInput>(input: I) =>
     visibleProjectIdsNow.pipe(
       Effect.map((visible): I => {
@@ -2399,6 +2407,7 @@ const makeProfileLockGuards = Effect.fn("ws.makeProfileLockGuards")(function* (
     isThreadVisible,
     visibleProjectIdsNow,
     filterScheduledTasks,
+    filterHomeWidgets,
     scopePullRequestInput,
     requireThreadVisible,
     requireHandoffThreadVisible,
@@ -3561,6 +3570,7 @@ const layerWsRpc = (
           makeShellFilter,
           isThreadVisible,
           filterScheduledTasks,
+          filterHomeWidgets,
           scopePullRequestInput,
           requireThreadVisible,
           requireHandoffThreadVisible,
@@ -3580,6 +3590,7 @@ const layerWsRpc = (
         const threadViewers = yield* ThreadViewers.ThreadViewers;
         const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
+        const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4209,6 +4220,16 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.setEnabled(input)),
             ),
+          [WS_METHODS.homeWidgetsSubscribe]: (_input) =>
+            homeWidgets.subscribeList().pipe(Stream.mapEffect(filterHomeWidgets)),
+          [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
+            Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
+              Effect.andThen(homeWidgets.applyEdits(input)),
+            ),
+          [WS_METHODS.homeWidgetsDelete]: (input) =>
+            Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(
+              Effect.andThen(homeWidgets.delete(input.id)),
+            ),
           [WS_METHODS.scheduledTasksDelete]: (input) =>
             Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
               Effect.andThen(scheduledTasks.delete(input)),
@@ -4731,6 +4752,8 @@ const layerWsRpc = (
             sourceControlRepositories.lookupRepository(input),
           [WS_METHODS.sourceControlCloneRepository]: (input) =>
             sourceControlRepositories.cloneRepository(input),
+          [WS_METHODS.sourceControlPublishHost]: (input) =>
+            sourceControlRepositories.publishHost(input),
           [WS_METHODS.sourceControlSignInStart]: (input) => sourceControlSignIn.start(input),
           [WS_METHODS.sourceControlSignInWait]: (input) => sourceControlSignIn.wait(input),
           [WS_METHODS.sourceControlSignInCancel]: (input) => sourceControlSignIn.cancel(input),

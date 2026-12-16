@@ -78,7 +78,8 @@ export function ThreadContextChip(props: {
   const gt = useGT();
   const { environmentId, threadId } = props.record;
   const navigate = useNavigate();
-  const shell = useQuietThreadShell({ environmentId, threadId });
+  const threadRef = { environmentId, threadId };
+  const shell = useQuietThreadShell(threadRef);
   const environment = useEnvironment(environmentId);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const currentEnvironmentId = props.currentEnvironmentId ?? primaryEnvironmentId;
@@ -191,9 +192,9 @@ export function ThreadContextChip(props: {
       />
       <ThreadHoverCardPopup side="top">
         <ThreadChipHoverCard
+          threadRef={threadRef}
           title={title}
           project={project}
-          shell={shell}
           unreadable={props.unreadable === true}
         />
       </ThreadHoverCardPopup>
