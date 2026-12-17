@@ -1,3 +1,4 @@
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   threadRuntimeIsActive,
@@ -13,6 +14,8 @@ import { msg, useGT } from "gt-react";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { readLocalApi } from "~/localApi";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
+import { useClientSettings } from "~/hooks/useSettings";
+import { useProjectIconFallbacks } from "~/state/projects";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
@@ -94,7 +97,10 @@ export function ThreadContextChip(props: {
   const metadata = lookup.data?.[threadId];
   const projectId = shell?.projectId ?? props.projectId ?? metadata?.projectId;
   const project = useProject(projectId ? scopeProjectRef(environmentId, projectId) : null);
+  const groupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const iconFallbacks = useProjectIconFallbacks(project, groupingSettings);
   const title = shell?.title?.trim() || metadata?.title.trim() || props.record.title;
+
   const view = useOwnerWindow();
   const status = shell ? THREAD_LINK_STATUS[resolveThreadLinkStatus(shell)] : null;
   const environmentLabel =
@@ -172,7 +178,11 @@ export function ThreadContextChip(props: {
             className={cn("no-underline", !shell && !metadata && "text-muted-foreground")}
           >
             {project ? (
-              <ProjectFavicon project={project} className="size-[1em] self-center" />
+              <ProjectFavicon
+                project={project}
+                fallbackProjects={iconFallbacks}
+                className="size-[1em] self-center"
+              />
             ) : (
               <MessagesSquareIcon />
             )}
@@ -195,6 +205,7 @@ export function ThreadContextChip(props: {
           threadRef={threadRef}
           title={title}
           project={project}
+          iconFallbacks={iconFallbacks}
           unreadable={props.unreadable === true}
         />
       </ThreadHoverCardPopup>
