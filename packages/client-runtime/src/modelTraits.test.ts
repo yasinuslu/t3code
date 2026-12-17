@@ -32,6 +32,27 @@ describe("buildTraitsTriggerDisplay", () => {
     ).toBe(input.label);
     expect(getDescriptorStringValue(descriptor)).toBe(input.value);
   });
+
+  it("keeps the Fast indicator when a custom preset's tier labels are translated", () => {
+    const display = buildTraitsTriggerDisplay({
+      descriptors: [
+        {
+          id: "serviceTier",
+          label: "Velocidad",
+          type: "select",
+          options: [
+            { id: "default", label: "Estándar", isDefault: true },
+            { id: "fast", label: "Rápido" },
+          ],
+          currentValue: "fast",
+        },
+      ],
+      primarySelectDescriptorId: null,
+      ultrathinkPromptControlled: false,
+    });
+
+    expect(display).toMatchObject({ label: "Rápido", speedIcon: "fast" });
+  });
 });
 
 describe("buildTraitsTriggerDisplay auto-compact", () => {

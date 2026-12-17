@@ -533,7 +533,7 @@ const make = Effect.gen(function* () {
         decodedRule._tag === "Success" &&
         decodeResolvedKeybindingFromConfigExit(decodedRule.value)._tag === "Success"
       ) {
-        return [{ value: decodedRule.value, rule: decodedRule.value }];
+        return [{ value: entry, rule: decodedRule.value }];
       }
       return [{ value: rawEntry, rule: null }];
     });
@@ -545,11 +545,13 @@ const make = Effect.gen(function* () {
       readonly issues: readonly ServerConfigIssue[];
       /** Retired commands read as their replacements; the file still has the old names. */
       readonly renames: ReadonlyArray<{ readonly from: string; readonly to: string }>;
+      /** Raw entries (retired commands renamed) in step with `keybindings`, written back so extra fields survive. */
+      readonly entries: ReadonlyArray<unknown>;
     },
     KeybindingsConfigError
   > {
     if (!(yield* readConfigExists)) {
-      return { keybindings: [], issues: [], renames: [] };
+      return { keybindings: [], issues: [], renames: [], entries: [] };
     }
 
     const rawConfig = yield* readRawConfig;
@@ -560,12 +562,14 @@ const make = Effect.gen(function* () {
         keybindings: [],
         issues: [malformedConfigIssue(detail)],
         renames: [],
+        entries: [],
       };
     }
 
     const keybindings: KeybindingRule[] = [];
     const issues: ServerConfigIssue[] = [];
     const renames: Array<{ readonly from: string; readonly to: string }> = [];
+    const entries: unknown[] = [];
     for (const [index, rawEntry] of decodedEntries.value.entries()) {
       const removed = removedCommandOf(rawEntry);
       if (removed !== null) {
@@ -599,10 +603,11 @@ const make = Effect.gen(function* () {
         continue;
       }
       keybindings.push(decodedRule.value);
+      entries.push(entry);
       if (rename !== null) renames.push(rename);
     }
 
-    return { keybindings, issues, renames };
+    return { keybindings, issues, renames, entries };
   });
 
   const appliedMigrationsPath = path.join(
@@ -814,6 +819,9 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
+      const rawEntryOf = new Map(
+        runtimeConfig.keybindings.map((rule, index) => [rule, runtimeConfig.entries[index]]),
+      );
       const appendedReplacements = pendingLateDefaults.filter(
         (late) => late.replaceAlongsideWith && defaultsToAppend.includes(late.rule),
       );
@@ -830,7 +838,7 @@ const make = Effect.gen(function* () {
       // A retired shortcut or command rewrite is a change on its own, so it has
       // to reach disk even when the backfill finds nothing to append.
       if (nextConfig !== runtimeConfig.keybindings || runtimeConfig.renames.length > 0) {
-        yield* writeConfigAtomically(nextConfig);
+        yield* writeConfigAtomically(nextConfig.map((entry) => rawEntryOf.get(entry) ?? entry));
       }
       const settledLateDefaults = pendingLateDefaults.filter(
         (late) => !skippedDefaults.includes(late.rule),
