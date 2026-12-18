@@ -11,7 +11,7 @@ import { openBackgroundCommand } from "../../backgroundCommandDialogStore";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { cn } from "~/lib/utils";
 import { useQuietThreadProjection } from "../../state/entities";
-import { deriveThreadPendingBackgroundTasks } from "../ChatView.logic";
+import { deriveThreadPendingBackgroundTasks } from "@t3tools/client-runtime/state/thread-execution";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";

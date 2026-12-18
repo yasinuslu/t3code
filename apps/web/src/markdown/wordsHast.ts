@@ -26,6 +26,7 @@ import {
 import { rehypeChipPunctuation } from "../components/chat/markdownChipPunctuation";
 import { rehypeHeadingIds } from "../components/chat/markdownFragments";
 import { rehypeTextDirection } from "../components/chat/markdownTextDirection";
+import { setBareLinkMeasure } from "@t3tools/shared/markdownClipboard";
 import { bareThreadLinkMatches } from "../components/chat/threadLinkMarkdown";
 import { ELEMENT_SLOT_PROPERTIES, rehypeElements } from "../elements/rehypeElements";
 
@@ -1204,7 +1205,7 @@ function breakLines(paragraph: Element, breaks: boolean) {
 }
 
 /**
- * The wrapper copying reads (markdown-clipboard's MATH_SELECTOR): the formula's TeX, as the source
+ * The wrapper copying reads (markdownClipboard's MATH_SELECTOR): the formula's TeX, as the source
  * Words drew it from, so copying any part of a formula copies the whole of it.
  */
 // A formula wider than its block scrolls, with room for the glyphs that reach past its box; in a
@@ -1899,3 +1900,10 @@ export function markdownReferenceDefinitions(markdown: string): string[] {
   visit(parse(probe, { windowsPaths: true }));
   return definitions;
 }
+
+// Copy and paste ask Words where a bare URL ends: a trailing "?" stays outside, but "?q" joins it.
+setBareLinkMeasure((text) => {
+  const [paragraph] = markdownTree(text, { singleTilde: false }).children;
+  const link = paragraph?.type === "element" ? paragraph.children[0] : undefined;
+  return link?.type === "element" && link.tagName === "a" ? link.position?.end.offset : undefined;
+});
