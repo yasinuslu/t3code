@@ -1191,8 +1191,11 @@ const make = Effect.gen(function* () {
     project: Omit<SupportedProject, "credentialScope">,
   ): Effect.Effect<SupportedProject> =>
     (
-      project.api.credentialScope?.({ host: project.host, repository: project.repository }) ??
-      Effect.succeed("")
+      project.api.credentialScope?.({
+        host: project.host,
+        repository: project.repository,
+        cwd: project.project.workspaceRoot,
+      }) ?? Effect.succeed("")
     ).pipe(Effect.map((credentialScope) => ({ ...project, credentialScope })));
 
   const readWorkspaceProjects = Effect.fn("PullRequestService.readWorkspaceProjects")(function* (

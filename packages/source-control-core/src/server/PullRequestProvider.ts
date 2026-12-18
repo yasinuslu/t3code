@@ -428,6 +428,8 @@ export interface PullRequestProviderApi {
   readonly credentialScope?: (input: {
     readonly host: string;
     readonly repository: string;
+    /** A checkout of the repository, so a workspace credential context (code profile) applies. */
+    readonly cwd?: string;
   }) => Effect.Effect<string>;
 
   /** `repository` picks the account for a host with a `credentialScope`. */

@@ -976,6 +976,7 @@ export const make = Effect.gen(function* () {
 
   return {
     ...withAccounts,
+    credentialScope: (input) => withCwd(input.cwd, withAccounts.credentialScope!(input)),
     getRoutingIdentity: scoped(withAccounts.getRoutingIdentity!),
     withVerifiedCredential: (input, use) =>
       withCwd(input.cwd, withAccounts.withVerifiedCredential!(input, use)),
