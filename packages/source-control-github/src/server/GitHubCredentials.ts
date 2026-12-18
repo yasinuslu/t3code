@@ -18,7 +18,10 @@ import * as Stream from "effect/Stream";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
-import { readSourceControlHostSettings } from "@t3tools/source-control-core/shared/definition";
+import {
+  hostAccountsFor,
+  readSourceControlHostSettings,
+} from "@t3tools/source-control-core/shared/definition";
 import {
   requireSettingsSecretLiteral,
   type ServerSettings,
@@ -96,17 +99,17 @@ export const provideCredentialContextStream = (
 class CredentialKey implements Equal.Equal {
   readonly key: string;
   readonly host: string;
-  readonly account: string | undefined;
+  readonly accounts: ReadonlyArray<string>;
   readonly ctx: SourceControlHost.SourceControlCredentialContext | null;
   constructor(
     host: string,
-    account: string | undefined,
+    accounts: ReadonlyArray<string>,
     ctx: SourceControlHost.SourceControlCredentialContext | null,
   ) {
     this.host = host;
-    this.account = account;
+    this.accounts = accounts;
     this.ctx = ctx;
-    this.key = `${host}\u0000${account ?? ""}\u0000${ctx?.key ?? ""}`;
+    this.key = `${[host, ...accounts].join("\u0000")}\u0001${ctx?.key ?? ""}`;
   }
   [Equal.symbol](that: unknown): boolean {
     return that instanceof CredentialKey && that.key === this.key;
@@ -123,6 +126,8 @@ export interface GitHubCredential {
   /** The gh login the token belongs to, when gh named it. */
   readonly account?: string;
   readonly fingerprint: string;
+  /** An owner or repository rule in Settings picked this login, not the host's own choice. */
+  readonly ruled?: boolean;
 }
 
 const SETTINGS = "Settings → Source control & issues";
@@ -220,8 +225,13 @@ export type GitHubCredentialUnavailableError =
 export class GitHubCredentials extends Context.Service<
   GitHubCredentials,
   {
+    /**
+     * The token for a repository on `host`, given as `owner/name` or just its owner. Without one,
+     * or for one Settings have no rule for, it is the host's account.
+     */
     readonly get: (
       host: string,
+      repository?: string | null,
     ) => Effect.Effect<GitHubCredential, GitHubCredentialUnavailableError>;
     /** The token saved in Settings for `host`, which outranks every other source. */
     readonly saved: (
@@ -243,7 +253,8 @@ export function isGitHubHost(host: string): boolean {
   return HOSTNAME.test(host);
 }
 
-function isGitHubDotCom(host: string): boolean {
+/** Hosts gh treats as GitHub.com-like for `GH_TOKEN`: github.com and GHE.com data residency. */
+export function isGitHubDotCom(host: string): boolean {
   return host === "github.com" || host.endsWith(".ghe.com");
 }
 
@@ -396,18 +407,19 @@ export const make = Effect.gen(function* () {
     );
 
   const lookup = Effect.fn("GitHubCredentials.lookup")(function* (key: CredentialKey) {
-    const { host, account: choice, ctx } = key;
+    const { host, accounts, ctx } = key;
     // A workspace profile owns its own gh identity; skip global env tokens so they never bleed across profiles.
     const fromEnv = ctx === null ? environmentToken(host, environment) : null;
-    const { token, account } =
-      fromEnv !== null
-        ? { token: fromEnv, account: undefined }
-        : choice === undefined
-          ? yield* fromActive(host, ctx)
-          : yield* fromGh(host, choice, ctx).pipe(
-              Effect.map((token) => ({ token, account: choice as string | undefined })),
-              Effect.catchTags({ GitHubNotSignedInError: () => fromActive(host, ctx) }),
-            );
+    let selected: { readonly token: string; readonly account: string | undefined } | null =
+      fromEnv === null ? null : { token: fromEnv, account: undefined };
+    for (const choice of accounts) {
+      if (selected !== null) break;
+      selected = yield* fromGh(host, choice, ctx).pipe(
+        Effect.map((token) => ({ token, account: choice as string | undefined })),
+        Effect.catchTags({ GitHubNotSignedInError: () => Effect.succeed(null) }),
+      );
+    }
+    const { token, account } = selected ?? (yield* fromActive(host, ctx));
     return {
       host,
       token: Redacted.make(token),
@@ -448,29 +460,33 @@ export const make = Effect.gen(function* () {
   });
 
   return GitHubCredentials.of({
-    get: Effect.fn("GitHubCredentials.get")(function* (rawHost) {
+    get: Effect.fn("GitHubCredentials.get")(function* (rawHost, repository) {
       const host = normalizeHost(rawHost);
       const fromSettings = yield* saved(host);
       if (Option.isSome(fromSettings)) return fromSettings.value;
+      const choice = yield* hostChoice(host);
       const ctx = yield* CredentialContext;
-      return yield* Cache.get(
+      const credential = yield* Cache.get(
         cache,
-        new CredentialKey(host, (yield* hostChoice(host))?.account, ctx),
+        new CredentialKey(host, hostAccountsFor(choice, repository), ctx),
       );
+      const { account: _hostAccount, ...rules } = choice ?? {};
+      return credential.source === "gh" &&
+        credential.account !== undefined &&
+        hostAccountsFor({ enabled: true, ...rules }, repository).includes(credential.account)
+        ? { ...credential, ruled: true }
+        : credential;
     }),
     saved,
     fingerprint: fingerprintOf,
     invalidate: Effect.fn("GitHubCredentials.invalidate")(function* (rawHost) {
       const host = normalizeHost(rawHost);
       const ctx = yield* CredentialContext;
-      const choice = yield* hostChoice(host);
-      if (ctx !== null) {
-        yield* Cache.invalidate(cache, new CredentialKey(host, choice?.account, ctx));
-        return;
-      }
       const keys = yield* Cache.keys(cache);
       for (const key of keys) {
-        if (key.host === host) yield* Cache.invalidate(cache, key);
+        if (key.host === host && (ctx === null || key.ctx?.key === ctx.key)) {
+          yield* Cache.invalidate(cache, key);
+        }
       }
     }),
   });

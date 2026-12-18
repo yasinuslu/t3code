@@ -123,7 +123,7 @@ function BreakdownBody({ breakdown }: { readonly breakdown: ContextBreakdown }) 
       >
         {segments.map((category) => (
           <span
-            key={`${category.id ?? category.name}`}
+            key={category.id ?? category.name}
             className={cn("h-full", categoryColor(category))}
             style={{ width: `${(category.tokens / Math.max(max, 1)) * 100}%` }}
           />

@@ -106,30 +106,40 @@ function defaultKeybinding(command: KeybindingRule["command"], key: string): Key
 
 const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
-  readonly alongside: KeybindingRule;
-  readonly rule: KeybindingRule;
-  readonly replaceAlongsideWith?: KeybindingRule;
+  readonly match: KeybindingRule;
+  readonly add?: KeybindingRule;
+  readonly replaceWith?: KeybindingRule;
 }> = [
   {
+    id: "thread.next:ctrl+tab",
+    match: { key: "ctrl+tab", command: "thread.recent.next", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.next", "ctrl+tab"),
+  },
+  {
+    id: "thread.previous:ctrl+shift+tab",
+    match: { key: "ctrl+shift+tab", command: "thread.recent.previous", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
+  },
+  {
     id: "composer.sendBackground:mod+enter",
-    alongside: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
-    rule: defaultKeybinding("composer.sendBackground", "mod+enter"),
+    match: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
+    add: defaultKeybinding("composer.sendBackground", "mod+enter"),
   },
   {
     id: "thread.steerQueuedMessage:ctrl+enter",
-    alongside: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
-    rule: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
+    match: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
+    add: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
   },
   {
     id: "manager.toggle:ctrl+e",
-    alongside: { key: "ctrl+alt+space", command: "manager.toggle" },
-    rule: { key: "ctrl+e", command: "manager.toggle", when: "!terminalFocus" },
+    match: { key: "ctrl+alt+space", command: "manager.toggle" },
+    add: { key: "ctrl+e", command: "manager.toggle", when: "!terminalFocus" },
   },
   // Grow's modifier is Control on a Mac, and the profile keys follow it.
   {
     id: "profile.next:mac-ctrl+v",
-    alongside: { key: "alt+v", command: "profile.next", when: "!terminalFocus" },
-    rule: {
+    match: { key: "alt+v", command: "profile.next", when: "!terminalFocus" },
+    add: {
       key: "ctrl+v",
       command: "profile.next",
       when: "!terminalFocus && !editableFocus && isMac",
@@ -137,8 +147,8 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   },
   {
     id: "profile.previous:mac-ctrl+shift+v",
-    alongside: { key: "alt+shift+v", command: "profile.previous", when: "!terminalFocus" },
-    rule: {
+    match: { key: "alt+shift+v", command: "profile.previous", when: "!terminalFocus" },
+    add: {
       key: "ctrl+shift+v",
       command: "profile.previous",
       when: "!terminalFocus && !editableFocus && isMac",
@@ -147,8 +157,8 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   // On a Mac the sidebar moved off Ctrl+S, which is Grow's "next thread" there.
   {
     id: "pane.sidebar:mac-ctrl+b",
-    alongside: { key: "ctrl+s", command: "pane.sidebar", when: "!isMac" },
-    rule: {
+    match: { key: "ctrl+s", command: "pane.sidebar", when: "!isMac" },
+    add: {
       key: "ctrl+b",
       command: "pane.sidebar",
       when: "isMac && !terminalFocus && !editableFocus",
@@ -156,33 +166,33 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   },
   {
     id: "theme.select:ctrl+alt+y",
-    alongside: { key: "mod+alt+a", command: "theme.select", when: "!terminalFocus && isMac" },
-    rule: { key: "ctrl+alt+y", command: "theme.select", when: "!terminalFocus && !isMac" },
+    match: { key: "mod+alt+a", command: "theme.select", when: "!terminalFocus && isMac" },
+    add: { key: "ctrl+alt+y", command: "theme.select", when: "!terminalFocus && !isMac" },
   },
   // The shortcut sheet also takes Shift, for Ctrl+? and layouts that type / with Shift.
   {
     id: "shortcuts.toggle:mod+shift+/",
-    alongside: { key: "mod+/", command: "shortcuts.toggle" },
-    rule: { key: "mod+shift+/", command: "shortcuts.toggle" },
+    match: { key: "mod+/", command: "shortcuts.toggle" },
+    add: { key: "mod+shift+/", command: "shortcuts.toggle" },
   },
   {
     id: "shortcuts.toggle:mod+shift+?",
-    alongside: { key: "mod+/", command: "shortcuts.toggle" },
-    rule: { key: "mod+shift+?", command: "shortcuts.toggle" },
+    match: { key: "mod+/", command: "shortcuts.toggle" },
+    add: { key: "mod+shift+?", command: "shortcuts.toggle" },
   },
   // Saved configs keep the old Cmd+Shift+3/4 defaults, which macOS takes for screenshots; they
   // would also outrank the new Mac rule as the shortcut the Usage page shows.
   {
     id: "usage.period.month:mod+alt+3",
-    alongside: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.month", "mod+alt+3"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
+    match: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.month", "mod+alt+3"),
+    replaceWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
   },
   {
     id: "usage.period.quarter:mod+alt+4",
-    alongside: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
+    match: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
+    replaceWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
 ];
 
@@ -772,16 +782,19 @@ const make = Effect.gen(function* () {
         }
         missingDefaults.push(defaultRule);
       }
-      for (const { alongside, rule } of pendingLateDefaults) {
+      const matchedDefaults = pendingLateDefaults.filter(({ match }) =>
+        customConfig.some((entry) => isSameKeybindingRule(entry, match)),
+      );
+      for (const { add } of matchedDefaults) {
         if (
-          customConfig.some((entry) => isSameKeybindingRule(entry, alongside)) &&
+          add &&
           !customConfig.some(
             (entry) =>
-              hasSameShortcutContext(entry, rule) ||
-              isSameKeybindingRule(entry, { ...rule, when: "false" }),
+              hasSameShortcutContext(entry, add) ||
+              isSameKeybindingRule(entry, { ...add, when: "false" }),
           )
         ) {
-          missingDefaults.push(rule);
+          missingDefaults.push(add);
         }
       }
       for (const conflict of shortcutConflictWarnings) {
@@ -822,15 +835,15 @@ const make = Effect.gen(function* () {
       const rawEntryOf = new Map(
         runtimeConfig.keybindings.map((rule, index) => [rule, runtimeConfig.entries[index]]),
       );
-      const appendedReplacements = pendingLateDefaults.filter(
-        (late) => late.replaceAlongsideWith && defaultsToAppend.includes(late.rule),
+      const replacements = matchedDefaults.filter(
+        ({ add, replaceWith }) => replaceWith && (!add || defaultsToAppend.includes(add)),
       );
       const updatedConfig =
-        appendedReplacements.length > 0
+        replacements.length > 0
           ? customConfig.map(
               (entry) =>
-                appendedReplacements.find((late) => isSameKeybindingRule(entry, late.alongside))
-                  ?.replaceAlongsideWith ?? entry,
+                replacements.find((late) => isSameKeybindingRule(entry, late.match))?.replaceWith ??
+                entry,
             )
           : customConfig;
       const nextConfig =
@@ -841,7 +854,7 @@ const make = Effect.gen(function* () {
         yield* writeConfigAtomically(nextConfig.map((entry) => rawEntryOf.get(entry) ?? entry));
       }
       const settledLateDefaults = pendingLateDefaults.filter(
-        (late) => !skippedDefaults.includes(late.rule),
+        (late) => !late.add || !skippedDefaults.includes(late.add),
       );
       if (settledLateDefaults.length > 0) {
         yield* recordAppliedMigrations([
