@@ -18,6 +18,7 @@ import {
   changeRequestLinkResolver,
   changeRequestReferenceAutolinker,
   resolveChangeRequestMediaUrl,
+  resolveRelativeArtifactLink,
   withHttpsScheme,
 } from "@t3tools/client-runtime/pull-request-references";
 import {
@@ -31,6 +32,7 @@ import { usePreparedConnection } from "../../state/session";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { nativePullRequestMarkdown } from "./pullRequestAutolinks";
 
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
@@ -153,6 +155,7 @@ function MarkdownImage(props: {
 
 export function PullRequestMarkdown(props: {
   readonly markdown: string;
+  readonly artifactUrl?: string;
   readonly imageGroupMarkdown?: string;
   readonly lineBreaks?: boolean;
   /**
@@ -185,6 +188,7 @@ export function PullRequestMarkdown(props: {
     .map((uri) => pullRequestImageSource(uri, mediaContext));
   const segmentProps = {
     gallery,
+    artifactUrl: props.artifactUrl,
     lineBreaks: props.lineBreaks,
     undoneTicks,
     onTaskListChange: props.onTaskListChange,
@@ -201,6 +205,7 @@ export function PullRequestMarkdown(props: {
 
 function PullRequestBodySegmentView(props: {
   readonly segment: PullRequestBodySegment;
+  readonly artifactUrl: string | undefined;
   readonly gallery: FilePreviewItem[];
   readonly lineBreaks: boolean | undefined;
   readonly undoneTicks: number;
@@ -218,6 +223,7 @@ function PullRequestBodySegmentView(props: {
       <PullRequestMarkdownContent
         key={props.undoneTicks}
         markdown={prose.markdown}
+        artifactUrl={props.artifactUrl}
         gallery={props.gallery}
         lineBreaks={props.lineBreaks}
         onTaskListItemPress={
@@ -273,6 +279,7 @@ function PullRequestBodySegmentView(props: {
 
 function PullRequestMarkdownContent(props: {
   readonly markdown: string;
+  readonly artifactUrl: string | undefined;
   readonly gallery: FilePreviewItem[];
   readonly lineBreaks: boolean | undefined;
   readonly onTaskListItemPress?: SelectableMarkdownTextProps["onTaskListItemPress"];
@@ -285,7 +292,9 @@ function PullRequestMarkdownContent(props: {
   const openPullRequest = useOpenPullRequest();
   const resolve = (href: string) => resolveMediaUrl(resolveUrl?.(href) ?? href);
   const openLink = (href: string) => {
-    void openPullRequest(resolve(href));
+    const link = resolveRelativeArtifactLink(href, props.artifactUrl);
+    if (link) void tryOpenWebLink(link, "pull-request");
+    else void openPullRequest(resolve(href));
   };
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   const renderImage: MarkdownImageRenderer = (image) => (
