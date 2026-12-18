@@ -3822,6 +3822,7 @@ export const make = Effect.gen(function* () {
     listWorkflowRunsRequiringApproval: scoped(raw.listWorkflowRunsRequiringApproval),
     listUnfinishedWorkflowRuns: scoped(raw.listUnfinishedWorkflowRuns),
     getPullRequestStack: scoped(raw.getPullRequestStack),
+    getPullRequestArtifacts: scoped(raw.getPullRequestArtifacts),
     getPullRequestConversation: scoped(raw.getPullRequestConversation),
     getPullRequestActivity: scoped(raw.getPullRequestActivity),
     getPullRequestDiff: scoped(raw.getPullRequestDiff),

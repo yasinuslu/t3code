@@ -906,6 +906,7 @@ export const make = Effect.gen(function* () {
     listChangeRequestStats: scoped(provider.listChangeRequestStats!),
     getChangeRequestSummary: scoped(provider.getChangeRequestSummary!),
     getChangeRequestStack: scoped(provider.getChangeRequestStack!),
+    getChangeRequestArtifacts: scoped(provider.getChangeRequestArtifacts!),
     getChangeRequestWatchFingerprint: scoped(provider.getChangeRequestWatchFingerprint!),
     changeRequestEvents: (input) => withCwdStream(input.cwd, provider.changeRequestEvents!(input)),
     getChangeRequestPreview: scoped(provider.getChangeRequestPreview!),
