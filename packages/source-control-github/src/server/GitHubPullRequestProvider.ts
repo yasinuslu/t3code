@@ -74,6 +74,7 @@ const CAPABILITIES: PullRequestCapabilities = {
   },
   reviewers: { request: true, listCandidates: true, searchCandidates: true },
   edit: { changeRequest: true, comment: true, maintainerEdits: true },
+  artifacts: true,
   stacks: true,
   stackActions: true,
   stackAutoMerge: true,
@@ -603,6 +604,8 @@ export const make = Effect.gen(function* () {
         Effect.mapError(fail("getChangeRequest")),
       ),
 
+    getChangeRequestArtifacts: (input) =>
+      cli.getPullRequestArtifacts(input).pipe(Effect.mapError(fail("getChangeRequestArtifacts"))),
     getChangeRequestActivity: (input, mode) => {
       if (mode !== undefined) {
         return cli
@@ -903,6 +906,7 @@ export const make = Effect.gen(function* () {
     listChangeRequestStats: scoped(provider.listChangeRequestStats!),
     getChangeRequestSummary: scoped(provider.getChangeRequestSummary!),
     getChangeRequestStack: scoped(provider.getChangeRequestStack!),
+    getChangeRequestArtifacts: scoped(provider.getChangeRequestArtifacts!),
     getChangeRequestWatchFingerprint: scoped(provider.getChangeRequestWatchFingerprint!),
     changeRequestEvents: (input) => withCwdStream(input.cwd, provider.changeRequestEvents!(input)),
     getChangeRequestPreview: scoped(provider.getChangeRequestPreview!),

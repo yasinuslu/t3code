@@ -151,6 +151,7 @@ import {
   WsRpcGroup,
   ProviderMcpSignInError,
   AgentFeedbackRequestError,
+  SecretRequestError,
   ThreadHandoffError,
 } from "@t3tools/contracts";
 import {
@@ -2607,6 +2608,7 @@ export const layerServerConfigWsRpc = (options: {
           secretProviderSettings: true,
           secretReferences: true,
           secretRequestReferences: true,
+          pastedSecretFiles: true,
           featureFlags: {
             secretProviders: featureFlags.secretProviders,
           },
@@ -4265,6 +4267,23 @@ const layerWsRpc = (
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(secretRequests.answer(input)),
             ),
+          [WS_METHODS.secretsStorePasted]: (input) =>
+            requireThreadVisible(input.threadId).pipe(
+              Effect.mapError((cause) => new SecretRequestError({ reason: "not_found", cause })),
+              Effect.andThen(
+                Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }),
+              ),
+              Effect.andThen(random.uuidV4().pipe(Effect.orDie)),
+              Effect.flatMap((requestKey) =>
+                secretRequests.savePasted({
+                  threadId: input.threadId,
+                  requestNamespace: "composer",
+                  requestKey,
+                  value: input.value,
+                }),
+              ),
+              Effect.map((file) => ({ file })),
+            ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) =>
             requireThreadVisible(input.threadId).pipe(
               Effect.mapError(() => new AgentFeedbackRequestError({ reason: "not_found" })),
@@ -4696,6 +4715,32 @@ const layerWsRpc = (
             withPullRequestViewer(input, pullRequests.checks(input)),
           [WS_METHODS.pullRequestsActivity]: (input) =>
             withPullRequestViewer(input, openedPullRequestRead(pullRequests.activity(input))),
+          [WS_METHODS.pullRequestsArtifacts]: (input) =>
+            withPullRequestViewer(input, pullRequests.artifacts(input)).pipe(
+              Effect.map(({ items, hasNextPage }) => {
+                const requested = input.html;
+                if (requested) {
+                  const report = items.find(
+                    (item) =>
+                      item.number === requested.number && item.updatedAt === requested.updatedAt,
+                  );
+                  return { items: [], hasNextPage, html: report?.html };
+                }
+                return {
+                  items: items.map(
+                    ({ number, name, author, commitSha, markdown, html, updatedAt }) => ({
+                      number,
+                      name,
+                      author,
+                      commitSha,
+                      markdown,
+                      htmlUpdatedAt: html === undefined ? undefined : updatedAt,
+                    }),
+                  ),
+                  hasNextPage,
+                };
+              }),
+            ),
           [WS_METHODS.pullRequestsReviewGuide]: (input) =>
             withPullRequestViewer(input, reviewGuides.get(input)),
           [WS_METHODS.pullRequestsGenerateReviewGuide]: (input) =>
