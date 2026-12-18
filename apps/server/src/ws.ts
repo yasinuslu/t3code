@@ -4269,7 +4269,7 @@ const layerWsRpc = (
             ),
           [WS_METHODS.secretsStorePasted]: (input) =>
             requireThreadVisible(input.threadId).pipe(
-              Effect.mapError(() => new SecretRequestError({ reason: "not_found" })),
+              Effect.mapError((cause) => new SecretRequestError({ reason: "not_found", cause })),
               Effect.andThen(
                 Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }),
               ),
