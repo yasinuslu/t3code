@@ -1617,9 +1617,11 @@ const make = Effect.gen(function* () {
   const accountKeyOf = (
     project: Pick<SupportedProject, "host" | "profileKey" | "credentialScope">,
   ) => credentialKey(viewerBucketKey(project.host, project.profileKey), project.credentialScope);
-  const viewersByHost = new Map<string, { readonly at: number; readonly result: ResolvedViewer }>();
+  let viewersByHost = new Map<string, { readonly at: number; readonly result: ResolvedViewer }>();
   const viewerFlights = yield* Cache.makeWith(
     (key: string): Effect.Effect<ResolvedViewer> => {
+      // Invalidation replaces the map so a late lookup can only write to the old one.
+      const viewersAtStart = viewersByHost;
       const [bucket, host, kind, scope, repository, roots, allowPaused] = JSON.parse(key) as [
         string,
         string,
@@ -1652,7 +1654,7 @@ const make = Effect.gen(function* () {
             })),
             Effect.tap((result) =>
               Effect.map(Clock.currentTimeMillis, (at) =>
-                viewersByHost.set(credentialKey(bucket, scope), { at, result }),
+                viewersAtStart.set(credentialKey(bucket, scope), { at, result }),
               ),
             ),
             Effect.catch((error) =>
@@ -4746,7 +4748,7 @@ const make = Effect.gen(function* () {
     everyRefEpoch = listingsEpoch;
     everyFileRevisionEpoch = ++epochCounter;
     clearFullWorkspaceRepoIndex();
-    viewersByHost.clear();
+    viewersByHost = new Map();
     yield* Cache.invalidateAll(viewerFlights);
     if (options?.notifyReaders) {
       yield* emitRefresh(undefined, "invalidate");
