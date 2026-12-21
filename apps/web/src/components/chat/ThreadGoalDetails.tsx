@@ -5,6 +5,7 @@ import { useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { useQuietThreadProjection } from "../../state/entities";
 import { Button, InlineButton } from "../ui/button";
 import {
@@ -79,6 +80,7 @@ export function ThreadGoalDetails(props: {
   const [open, setOpen] = useState(false);
   // Thread shells leave out the check log; the thread projection keeps it.
   const messages = useMessages();
+  const locale = useFormattingLocale();
   const projection = useQuietThreadProjection(
     open ? scopeThreadRef(props.environmentId, props.threadId) : null,
   )?.projection;
@@ -86,7 +88,7 @@ export function ThreadGoalDetails(props: {
     projection?.providerThreads.find(
       (thread) => thread.id === projection.thread.activeProviderThreadId,
     )?.goal ?? props.goal;
-  const presentation = presentProviderGoal(goal, props.isWorking, messages);
+  const presentation = presentProviderGoal(goal, props.isWorking, messages, locale);
   const checkLog = goal.checkLog ?? (goal.lastCheck === undefined ? [] : [goal.lastCheck]);
   const lineTitle =
     presentation.usage === null

@@ -126,6 +126,8 @@ export const definition = defineSourceControl({
   },
   changeRequestActions: new Set([
     "merge",
+    "ready",
+    "draft",
     "close",
     "reopen",
     "update-branch",
