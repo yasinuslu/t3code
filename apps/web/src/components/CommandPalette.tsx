@@ -547,6 +547,10 @@ function OpenCommandPaletteDialog(props: {
     highlightClearedRef.current = true;
     setHighlightedItemValue(null);
   }
+  function highlightItem(value: string | null): void {
+    setHighlightedItemValue(value);
+    if (value === "action:open-thread-pull-requests") preloadThreadPullRequestsPanel();
+  }
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const managerOn = useForkFeature("manager");
   const codeProfilesOn = useForkFeature("codeProfiles");
@@ -3436,7 +3440,7 @@ function OpenCommandPaletteDialog(props: {
       (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
       event.preventDefault();
       highlightClearedRef.current = false;
-      setHighlightedItemValue(firstItemValue);
+      highlightItem(firstItemValue);
       if (threadSearchQuery.length > 0) {
         setInteractedSearchQuery(threadSearchQuery);
       }
@@ -3784,8 +3788,7 @@ function OpenCommandPaletteDialog(props: {
       onItemHighlighted={(value, eventDetails) => {
         if (eventDetails.reason === "none" && highlightClearedRef.current) return;
         highlightClearedRef.current = false;
-        setHighlightedItemValue(typeof value === "string" ? value : null);
-        if (value === "action:open-thread-pull-requests") preloadThreadPullRequestsPanel();
+        highlightItem(typeof value === "string" ? value : null);
         if (
           (eventDetails.reason === "keyboard" || eventDetails.reason === "pointer") &&
           threadSearchQuery.length > 0
@@ -3850,7 +3853,7 @@ function OpenCommandPaletteDialog(props: {
           onHoverItem={(value) => {
             if (!highlightClearedRef.current) return;
             highlightClearedRef.current = false;
-            setHighlightedItemValue(value);
+            highlightItem(value);
             if (threadSearchQuery.length > 0) setInteractedSearchQuery(threadSearchQuery);
           }}
           {...(addProjectCloneFlow?.step === "repository"

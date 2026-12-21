@@ -356,30 +356,23 @@ export const make = Effect.gen(function* () {
       })
       .pipe(
         Effect.map((output) => output.stdout.trim()),
-        // Only an error names it, so a gh that cannot say leaves the credential usable.
         Effect.orElseSucceed(() => ""),
       );
 
-  const unnamed = (host: string, ctx: SourceControlHost.SourceControlCredentialContext | null) =>
-    fromGh(host, undefined, ctx).pipe(
-      Effect.map((token) => ({ token, account: undefined as string | undefined })),
-    );
-
-  /**
-   * The active login, then that login's token by name, so the name in an error is the token's
-   * own. Nothing that is the token or does not read as a login is kept as a name.
-   */
-  const fromActive = (host: string, ctx: SourceControlHost.SourceControlCredentialContext | null) =>
-    activeAccount(host, ctx).pipe(
-      Effect.flatMap((login) =>
-        LOGIN.test(login)
-          ? fromGh(host, login, ctx).pipe(
-              Effect.map((token) => ({ token, account: login === token ? undefined : login })),
-              Effect.catchTags({ GitHubNotSignedInError: () => unnamed(host, ctx) }),
-            )
-          : unnamed(host, ctx),
-      ),
-    );
+  // A named lookup can stall on a locked keyring. Let gh check its config first and
+  // drop the account label if the active login changes during the lookup.
+  const fromActive = Effect.fn("GitHubCredentials.fromActive")(function* (
+    host: string,
+    ctx: SourceControlHost.SourceControlCredentialContext | null,
+  ) {
+    const login = yield* activeAccount(host, ctx);
+    const token = yield* fromGh(host, undefined, ctx);
+    const account =
+      LOGIN.test(login) && login !== token && (yield* activeAccount(host, ctx)) === login
+        ? login
+        : undefined;
+    return { token, account };
+  });
 
   const readSettings = (settings: ServerSettings) =>
     readSourceControlHostSettings(

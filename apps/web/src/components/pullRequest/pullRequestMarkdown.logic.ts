@@ -158,7 +158,8 @@ export function pullRequestMarkdownExtensions(
   if (extensions === undefined) {
     extensions = {
       changeRequest: {
-        repositoryUrl,
+        provider: changeRequest.provider,
+        url: changeRequest.url,
         autolinks: changeRequestReferenceAutolinker(changeRequest),
         // The host resolver: it knows paths a forge writes relative to its repository.
         resolveUrl: changeRequestLinkResolver(changeRequest),
@@ -215,6 +216,10 @@ function commentPreviewText(node: Nodes): string {
   if (node.type === "element" && node.tagName === "img") {
     // An inline image separates the words around it.
     return typeof node.properties.alt === "string" ? ` ${node.properties.alt} ` : " ";
+  }
+  // A task list item keeps whether it is done, as the expanded comment shows.
+  if (node.type === "element" && node.tagName === "input" && node.properties.type === "checkbox") {
+    return node.properties.checked ? "[x]" : "[ ]";
   }
   if (!("children" in node)) return "";
   // Footnote markers and the footnote list are not part of the comment's prose.
