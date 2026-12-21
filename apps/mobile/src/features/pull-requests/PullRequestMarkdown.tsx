@@ -55,7 +55,7 @@ import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdow
 const AutolinksContext = createContext<((text: string) => ReadonlyArray<ReferenceAutolink>) | null>(
   null,
 );
-const LinkResolverContext = createContext<((url: string) => string) | null>(null);
+export const LinkResolverContext = createContext<((url: string) => string) | null>(null);
 const LineBreaksContext = createContext(false);
 const GithubEmojiContext = createContext(false);
 export const ChangeRequestContext = createContext<{

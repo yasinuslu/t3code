@@ -18,6 +18,7 @@ import type { FilePreviewItem } from "../../components/ui/FilePreviewModal";
 import { isBotBadgeImage } from "./botBadgeImages";
 import {
   ChangeRequestContext,
+  LinkResolverContext,
   PullRequestMarkdown,
   resolvePullRequestMediaUrl,
 } from "./PullRequestMarkdown";
@@ -43,11 +44,13 @@ export function PullRequestDescription(props: {
   const [bodyHeight, setBodyHeight] = useState<number>();
   const mediaContext = useContext(PullRequestMediaContext);
   const changeRequest = useContext(ChangeRequestContext);
+  const linkResolver = useContext(LinkResolverContext);
   const { themeVariables: colors } = useAppearancePreferences();
   const fadeColor = colors[Platform.OS === "android" ? "--color-sheet-solid" : "--color-screen"];
   const content = useMemo(() => {
     const document = parseMarkdownDocument(props.markdown);
-    const resolveUrl = (url: string) => resolvePullRequestMediaUrl(url, changeRequest);
+    const resolveUrl = (url: string) =>
+      resolvePullRequestMediaUrl(linkResolver?.(url) ?? url, changeRequest);
     const content = pullRequestDescriptionContent(
       document,
       splitPullRequestBody(props.markdown, markdownReferenceDefinitions, resolveUrl),
@@ -58,7 +61,7 @@ export function PullRequestDescription(props: {
       ...content,
       attachments: content.attachments.filter((attachment) => !isBotBadgeImage(attachment.uri)),
     };
-  }, [props.markdown, messages, changeRequest]);
+  }, [props.markdown, messages, changeRequest, linkResolver]);
   const gallery: FilePreviewItem[] = content.attachments
     .filter((attachment) => attachment.kind === "image")
     .map((attachment) => {
