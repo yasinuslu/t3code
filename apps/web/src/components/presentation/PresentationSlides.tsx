@@ -7,6 +7,7 @@ import {
   type ThreadPresentation,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { useMessages } from "gt-react";
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -22,7 +23,7 @@ import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
 import { BrowserDocumentFrame } from "../files/BrowserDocumentFrame";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ScrollArea } from "../ui/scroll-area";
@@ -465,6 +466,7 @@ export function SlideStrip(props: {
  * showed before, forward to now. Hidden until there is more than one.
  */
 export function VersionStepper(props: { readonly versions: PresentationVersions }) {
+  const messages = useMessages();
   const { version, available, latest, startedAt, pick, past, loading } = props.versions;
   if (version === undefined || available.length < 2) return null;
   const at = available.indexOf(version);
@@ -496,7 +498,7 @@ export function VersionStepper(props: { readonly versions: PresentationVersions 
         {loading
           ? "Loading..."
           : past
-            ? `v${version} of ${latest}${startedAt ? `, ${formatRelativeTimeLabel(startedAt)}` : ""}`
+            ? `v${version} of ${latest}${startedAt ? `, ${formatRelativeTimeLabel(startedAt, messages)}` : ""}`
             : `v${version}, latest`}
       </button>
       <Button

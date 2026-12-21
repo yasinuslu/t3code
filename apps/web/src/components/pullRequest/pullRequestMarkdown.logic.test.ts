@@ -178,7 +178,8 @@ describe("pullRequestMarkdownExtensions", () => {
     const resolved = `https://git.example.test/attachments/${uuid}`;
     const extensions = {
       changeRequest: {
-        repositoryUrl: "https://git.example.test/team/repo",
+        provider: "forgejo",
+        url: "https://git.example.test/team/repo/pulls/7",
         autolinks: null,
         resolveUrl: changeRequestLinkResolver({
           provider: "forgejo",
