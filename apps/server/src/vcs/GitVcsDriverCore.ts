@@ -11030,7 +11030,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         "GitVcsDriver.fetchRemoteTrackingBranch",
         input.cwd,
         args,
-        { timeoutMs: FETCH_REMOTE_TIMEOUT_MS, allowNonZeroExit: true },
+        {
+          // A background sweep: never a credential dialog (GNOME SSH_ASKPASS) or prompt.
+          env: yield* upstreamRefreshEnvironment,
+          timeoutMs: FETCH_REMOTE_TIMEOUT_MS,
+          allowNonZeroExit: true,
+        },
       );
       if (result.exitCode === 0) return;
       const reason = classifyGitFailure(result.stderr);
