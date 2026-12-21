@@ -7567,6 +7567,17 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
 
             yield* Effect.result(driver.fetchRemote({ cwd, remoteName: "origin" }));
             assert.deepEqual(yield* readLog, expected);
+            yield* fileSystem.remove(sshLogPath);
+
+            // Storage cleanup fetches every worktree base in the background.
+            yield* Effect.result(
+              driver.fetchRemoteTrackingBranch({
+                cwd,
+                remoteName: "origin",
+                remoteBranch: initialBranch,
+              }),
+            );
+            assert.deepEqual(yield* readLog, expected);
           }).pipe(
             Effect.provideService(HostProcess.Environment, {
               ...(yield* HostProcess.Environment),
