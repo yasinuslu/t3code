@@ -4523,7 +4523,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       yield* h.startTurn("Continue.", { modelSelection: { ...opus, model: "claude-opus-4-8" } });
       assert.equal(h.claude.processCount(), 1);
       assert.deepEqual(h.claude.selectionWrites(), [
-        { model: "claude-opus-4-8" },
+        { model: "claude-opus-4-8[1m]" },
         { effortLevel: "high", fastMode: false, ultracode: null },
       ]);
     }).pipe(Effect.provide(layerAdapterTest)),
@@ -4566,7 +4566,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       const switching = yield* makeClaudeHarness({
         query: {
           onSetModel: (model) =>
-            model === fable.model
+            model === `${fable.model}[1m]`
               ? Effect.fail(
                   new ClaudeAdapter.ClaudeAgentSdkQueryRunnerError({
                     method: "setModel",
@@ -4583,7 +4583,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       yield* switching.startTurn("Again.", { modelSelection: fable });
       assert.equal((yield* switching.finishTurn()).status, "completed");
       assert.equal(switching.claude.processCount(), 2);
-      assert.equal(switching.claude.latestOptions()?.model, fable.model);
+      assert.equal(switching.claude.latestOptions()?.model, `${fable.model}[1m]`);
       assert.equal(switching.claude.latestOptions()?.resume, NATIVE_SESSION);
     }).pipe(Effect.provide(layerAdapterTest)),
   );

@@ -72,6 +72,9 @@ vi.mock(import("../../state/entities"), () => ({
       : ref?.environmentId === "saved-vm"
         ? state.cached
         : null) as never,
+  // The fork's chip reads the whole shell for its status dot.
+  useQuietThreadShell: ((ref: { environmentId: string } | null) =>
+    ref?.environmentId === "remote" ? state.remote : null) as never,
   // oxlint-disable-next-line typescript/no-useless-default-assignment -- mirrors the real useThreadRefs(enabled = true), which callers may call with no argument
   useThreadRefs: (enabled = true) =>
     enabled
