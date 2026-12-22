@@ -169,9 +169,8 @@ in
 
   # TELEMETRY IS OFF, ENFORCED IN THE PACKAGE.
   #
-  # T3 Code ships analytics ON by default: the server reads `T3CODE_TELEMETRY_ENABLED`
-  # through Effect's Config with `withDefault(true)`, and carries a hardcoded PostHog
-  # project key pointing at https://us.i.posthog.com. Installing through Nix changes none
+  # T3 Code ships analytics ON by default: the server defaults to the "minimal"
+  # telemetry tier and posts to https://ingest.t3.codes. Installing through Nix changes none
   # of that, so the opt-out has to be applied here.
   #
   # `--set` rather than `--set-default` is deliberate. set-default would let any stray
@@ -179,9 +178,9 @@ in
   # re-enable it is to edit this file.
   #
   # Each variable and who reads it:
-  #   T3CODE_TELEMETRY_ENABLED   T3 Code's own PostHog reporting. The one that matters.
-  #   T3CODE_POSTHOG_KEY/HOST    Blanked so that even if a future version ignores the
-  #                              enable flag, there is no project key or endpoint left to
+  #   T3CODE_TELEMETRY_ENABLED   T3 Code's own reporting: false locks the tier to Off.
+  #   T3CODE_TELEMETRY_HOST      A dead local port, so that even if a future version ignores the
+  #                              enable flag, there is no real endpoint left to
   #                              post to. Defence in depth against a default flipping back.
   #   DO_NOT_TRACK               The cross-vendor opt-out convention. T3 bundles Claude
   #                              Code's client, whose own check maps this to "no-telemetry".
@@ -203,8 +202,7 @@ in
     for program in "$out"/bin/*; do
       wrapProgram "$program" \
         --set T3CODE_TELEMETRY_ENABLED false \
-        --set T3CODE_POSTHOG_KEY "" \
-        --set T3CODE_POSTHOG_HOST "" \
+        --set T3CODE_TELEMETRY_HOST "http://127.0.0.1:9" \
         --set T3CODE_DISABLE_AUTO_UPDATE 1 \
         --set DO_NOT_TRACK 1 \
         --set DISABLE_TELEMETRY 1 \
