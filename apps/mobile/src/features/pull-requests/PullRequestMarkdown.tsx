@@ -76,7 +76,7 @@ export function PullRequestMarkdownRepository(props: {
       ? null
       : changeRequestReferenceAutolinker({ provider, url });
   const resolveUrl = changeRequestLinkResolver(props.changeRequest);
-  const lineBreaks = sourceControlClients.find(provider ?? "")?.hardLineBreaks ?? false;
+  const host = sourceControlClients.find(provider ?? "");
   const target = pullRequestTarget(props.params);
   const project = useProject({
     environmentId: target.environmentId,
@@ -88,8 +88,8 @@ export function PullRequestMarkdownRepository(props: {
     : null;
   return (
     <AutolinksContext value={autolinks}>
-      <GithubEmojiContext value={provider === "github"}>
-        <LineBreaksContext value={lineBreaks}>
+      <GithubEmojiContext value={host?.githubEmoji ?? false}>
+        <LineBreaksContext value={host?.hardLineBreaks ?? false}>
           <ChangeRequestContext
             value={provider === undefined || url === undefined ? null : { provider, url }}
           >
