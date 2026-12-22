@@ -5,6 +5,7 @@ import { NotificationSettings } from "./NotificationSettings";
 import { changeProfileLock, isWindowProfileLock, profileLockNow } from "../../profileLock";
 import { useForkFeature } from "../../forkFeatures";
 import { ForkFeaturesSection } from "./ForkFeaturesSettings";
+import { TelemetrySettings } from "./TelemetrySettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import {
@@ -1479,6 +1480,10 @@ export function GeneralSettingsPanel() {
         />
       </SettingsSection>
       <ForkFeaturesSection />
+
+      <SettingsSection id="privacy" title={gt`Privacy & telemetry`}>
+        <TelemetrySettings />
+      </SettingsSection>
     </SettingsPageContainer>
   );
 }
