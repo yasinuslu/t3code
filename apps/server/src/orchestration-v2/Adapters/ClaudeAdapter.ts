@@ -16226,11 +16226,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   fileSystem,
                   path,
                 }),
-                resolveStartupSettings(
-                  turnInput.runtimePolicy.cwd,
-                  launchArgSettings,
-                  sessionHome,
-                ),
+                resolveStartupSettings(turnInput.runtimePolicy.cwd, launchArgSettings, sessionHome),
                 resolveClaudeInChrome(
                   mcpSession?.capabilities?.has("preview") === true,
                   turnInput.runtimePolicy.cwd,
