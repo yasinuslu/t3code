@@ -93,6 +93,24 @@ function terminalReports(reports: DesktopUpdateStatusReport[]): DesktopUpdateSta
 }
 
 describe("DesktopRemoteUpdates", () => {
+  it.effect("answers at once when an external installer has staged no build", () => {
+    const harness = makeHarness({
+      env: { T3CODE_DESKTOP_STAGED_UPDATE_FILE: "/staged.json" },
+      readFile: () => undefined,
+    });
+
+    return runRemoteUpdatesTest(harness, ({ reports, requests }) =>
+      Effect.gen(function* () {
+        yield* Queue.offer(requests, request("req-staged"));
+        yield* settle;
+        assert.deepEqual(
+          terminalReports(reports).map((report) => [report.requestId, report.outcome]),
+          [["req-staged", "up-to-date"]],
+        );
+      }),
+    );
+  });
+
   it.effect("drives check, download, and install with no local confirmation", () => {
     const harness = makeHarness();
 

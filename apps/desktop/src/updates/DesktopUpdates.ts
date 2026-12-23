@@ -1845,7 +1845,8 @@ export const make = Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ reason });
       if (stagedUpdateFile !== null) {
         yield* refreshStagedBuild;
-        return { checked: true, state: yield* Ref.get(updateStateRef) };
+        // An unchanged result must still be published: a remote update waits for it.
+        return { checked: true, state: yield* updateState((state) => state) };
       }
       if (!(yield* Ref.get(updaterConfiguredRef))) {
         return {
