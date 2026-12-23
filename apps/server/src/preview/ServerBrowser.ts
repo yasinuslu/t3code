@@ -30,6 +30,11 @@ import {
   type PreviewAutomationNetworkEntry,
   type PreviewAutomationOpenInput,
   type PreviewAutomationPressInput,
+  type PreviewAutomationRecordingCheckpoint,
+  type PreviewAutomationRecordingCheckpointInput,
+  type PreviewAutomationRecordingCheckpointResult,
+  type PreviewAutomationRecordingStartInput,
+  type PreviewAutomationRecordingStopInput,
   type PreviewAutomationRequest,
   type PreviewAutomationResizeInput,
   type PreviewAutomationScrollInput,
@@ -56,6 +61,7 @@ import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { appLinkUrl } from "@t3tools/shared/appLinks";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
+import { RECORDING_PROOF_MAX_CHECKPOINTS } from "@t3tools/shared/recordingProof";
 import { resolvePreviewViewport } from "@t3tools/shared/previewViewport";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
@@ -384,7 +390,15 @@ interface EncoderWindow {
   __t3Recorder: {
     cursor(x: number, y: number, click: boolean): void;
     frame(data: string, width: number): Promise<boolean>;
-    stop(): Promise<{ mimeType: string | null; count: number; bytes: number }>;
+    elapsedMs(): number;
+    stop(): Promise<{
+      mimeType: string | null;
+      count: number;
+      bytes: number;
+      durationMs: number;
+      width: number;
+      height: number;
+    }>;
     chunk(index: number): Promise<string>;
     download(): void;
   };
@@ -396,6 +410,8 @@ interface Recording {
   readonly startedAt: string;
   readonly framesInFlight: Set<Promise<void>>;
   screencastParams: Promise<void>;
+  title?: string;
+  readonly checkpoints: PreviewAutomationRecordingCheckpoint[];
   crashed: boolean;
 }
 
@@ -2531,13 +2547,19 @@ const make = Effect.gen(function* () {
     if (data !== undefined && changes === tab.desktopViewportChanges) return [data, width] as const;
   };
 
-  const startRecording = (tab: ServerTab): Promise<Recording> => {
+  const startRecording = (
+    tab: ServerTab,
+    input?: PreviewAutomationRecordingStartInput,
+  ): Promise<Recording> => {
     const started = withCaptureLock(tab, async () => {
       if (tab.recording?.crashed) {
         await retireRecording(tab, tab.recording);
         throw recorderCrashed("during the recording");
       }
-      if (tab.recording) return tab.recording;
+      if (tab.recording) {
+        if (input?.title) tab.recording.title = input.title;
+        return tab.recording;
+      }
       const encoder = await contexts.scratchPage();
       let session: CDPSession | null = null;
       let encoderCrashed = false;
@@ -2623,6 +2645,8 @@ const make = Effect.gen(function* () {
           startedAt: new Date().toISOString(),
           framesInFlight,
           screencastParams: Promise.resolve(),
+          ...(input?.title ? { title: input.title } : {}),
+          checkpoints: [],
           crashed: false,
         };
         tab.recording = recording;
@@ -2690,7 +2714,47 @@ const make = Effect.gen(function* () {
       }
     });
 
-  const stopRecording = (tab: ServerTab) =>
+  const checkpointRecording = (
+    tab: ServerTab,
+    input: PreviewAutomationRecordingCheckpointInput,
+  ): Promise<PreviewAutomationRecordingCheckpointResult> =>
+    withCaptureLock(tab, async () => {
+      const recording = tab.recording;
+      if (!recording) {
+        throw new ServerBrowserPage.ServerBrowserOperationError({
+          tag: "PreviewAutomationRecordingNotActiveError",
+          message: "No recording is active for this tab.",
+        });
+      }
+      if (recording.checkpoints.length >= RECORDING_PROOF_MAX_CHECKPOINTS) {
+        throw new ServerBrowserPage.ServerBrowserOperationError({
+          tag: "PreviewAutomationExecutionError",
+          message: `A recording supports at most ${RECORDING_PROOF_MAX_CHECKPOINTS} checkpoints.`,
+        });
+      }
+      const fallbackElapsed = Math.max(0, Date.now() - Date.parse(recording.startedAt));
+      const elapsedMs = await recording.encoder
+        .evaluate(() => (globalThis as unknown as EncoderWindow).__t3Recorder.elapsedMs())
+        .catch(() => fallbackElapsed);
+      const offsetMs = Math.max(recording.checkpoints.at(-1)?.offsetMs ?? 0, Math.round(elapsedMs));
+      const status = input.status ?? "passed";
+      const checkpoint: PreviewAutomationRecordingCheckpoint = {
+        title: input.title,
+        status,
+        offsetMs,
+        ...(input.detail ? { detail: input.detail } : {}),
+      };
+      recording.checkpoints.push(checkpoint);
+      return {
+        tabId: tab.tabId,
+        title: checkpoint.title,
+        status: checkpoint.status,
+        offsetMs: checkpoint.offsetMs,
+        checkpointCount: recording.checkpoints.length,
+      };
+    });
+
+  const stopRecording = (tab: ServerTab, input?: PreviewAutomationRecordingStopInput) =>
     withCaptureLock(tab, async () => {
       const recording = tab.recording;
       if (!recording) {
@@ -2724,9 +2788,10 @@ const make = Effect.gen(function* () {
               .catch(constVoid);
           }
         }
-        const { mimeType, count, bytes } = await recording.encoder.evaluate(() =>
-          (globalThis as unknown as EncoderWindow).__t3Recorder.stop(),
-        );
+        const { mimeType, count, bytes, durationMs, width, height } =
+          await recording.encoder.evaluate(() =>
+            (globalThis as unknown as EncoderWindow).__t3Recorder.stop(),
+          );
         // Checked before the transfer so an oversized video never lands in this process.
         if (bytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
           throw new ServerBrowserPage.ServerBrowserOperationError({
@@ -2777,6 +2842,7 @@ const make = Effect.gen(function* () {
           if (data.byteLength !== bytes) throw new Error("The recording transfer is incomplete.");
           await NodeFSP.writeFile(path, data);
         }
+        const resolvedTitle = input?.title ?? recording.title;
         return {
           id: pendingId,
           tabId: tab.tabId,
@@ -2785,6 +2851,11 @@ const make = Effect.gen(function* () {
           sizeBytes: bytes,
           createdAt: new Date().toISOString(),
           uploadedAttachmentId: pendingId,
+          ...(resolvedTitle ? { title: resolvedTitle } : {}),
+          ...(durationMs > 0 ? { durationMs } : {}),
+          ...(width > 0 ? { width } : {}),
+          ...(height > 0 ? { height } : {}),
+          ...(recording.checkpoints.length > 0 ? { checkpoints: [...recording.checkpoints] } : {}),
         };
       } catch (cause) {
         throw !crashedBeforeStop && recording.crashed
@@ -3073,6 +3144,7 @@ const make = Effect.gen(function* () {
           deadlineMs,
         );
       }
+      case "recordingCheckpoint":
       case "recordingStop": {
         if (
           !request.tabIdExplicit &&
@@ -3104,9 +3176,16 @@ const make = Effect.gen(function* () {
             message: "No recording is active for this thread.",
           });
         }
+        if (request.operation === "recordingCheckpoint") {
+          return tab.control.agent(request.agentSessionId ?? "", () =>
+            checkpointRecording(tab, request.input as PreviewAutomationRecordingCheckpointInput),
+          );
+        }
         // A stop cannot act twice (a retry finds no recording);
         // dropping a late one would leave capture running.
-        return tab.control.agent(request.agentSessionId ?? "", () => stopRecording(tab));
+        return tab.control.agent(request.agentSessionId ?? "", () =>
+          stopRecording(tab, request.input as PreviewAutomationRecordingStopInput | undefined),
+        );
       }
     }
     const tab = await requireTab(request);
@@ -3338,7 +3417,10 @@ const make = Effect.gen(function* () {
       case "waitFor":
         return ServerBrowserPage.waitFor(tab.page, input as PreviewAutomationWaitForInput);
       case "recordingStart": {
-        const recording = await startRecording(tab);
+        const recording = await startRecording(
+          tab,
+          input as PreviewAutomationRecordingStartInput | undefined,
+        );
         return { tabId: tab.tabId, recording: true, startedAt: recording.startedAt };
       }
     }

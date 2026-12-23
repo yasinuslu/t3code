@@ -46,6 +46,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   Bot,
   CircleDotIcon,
+  Monitor,
   Smartphone,
   ChevronDown,
   ChevronLeft,
@@ -185,6 +186,7 @@ export interface RightPanelTabsProps {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  onAddComputer?: () => void;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -391,6 +393,7 @@ function RightPanelEmptyState(props: {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  onAddComputer?: () => void;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -470,6 +473,21 @@ function RightPanelEmptyState(props: {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
+    ...(props.onAddComputer
+      ? [
+          {
+            label: msg("Computer"),
+            description: msg("Watch and control native desktop apps in this environment."),
+            icon: Monitor,
+            shortcut: "C",
+            available: props.deviceAvailable,
+            disabledReason: messages(
+              msg("Connect to this environment to watch or control its computer."),
+            ),
+            onClick: props.onAddComputer,
+          },
+        ]
+      : []),
     {
       label: msg("Device"),
       description: msg("Watch an iOS Simulator or Android Emulator."),
@@ -712,6 +730,8 @@ function surfaceTitle(
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
+    case "computer":
+      return resolve(msg("Computer"));
     case "device":
       return surface.title ?? surface.target?.name ?? resolve(msg("Device"));
     case "thread":
@@ -836,6 +856,8 @@ function SurfaceIcon({
       return <MessagesSquare className="size-3 shrink-0" />;
     case "workflow-run":
       return <WorkflowIcon className="size-3 shrink-0" />;
+    case "computer":
+      return <Monitor className="size-3 shrink-0" />;
     case "device":
       return surface.target?.platform === "ios" ? (
         <AppleIcon className="size-3 shrink-0" />
@@ -1457,6 +1479,20 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
+    ...(props.onAddComputer
+      ? [
+          {
+            label: msg("Computer"),
+            icon: Monitor,
+            shortcut: "C",
+            available: props.deviceAvailable,
+            disabledReason: messages(
+              msg("Connect to this environment to watch or control its computer."),
+            ),
+            onClick: props.onAddComputer,
+          },
+        ]
+      : []),
     {
       label: msg("Device"),
       icon: Smartphone,
@@ -2035,6 +2071,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequest={props.onAddPullRequest}
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
+            {...(props.onAddComputer ? { onAddComputer: props.onAddComputer } : {})}
             onAddSubagents={props.onAddSubagents}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}

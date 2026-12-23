@@ -1,0 +1,688 @@
+import type {
+  PreviewAutomationConsoleEntry,
+  PreviewAutomationNetworkEntry,
+  PreviewAutomationOperation,
+} from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as RcMap from "effect/RcMap";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as Base64 from "effect/encoding/Base64";
+
+import { pageAgent, type PageResult } from "./pageAgent.ts";
+import {
+  AutomationFailure,
+  DIAGNOSTIC_TEXT_LIMIT,
+  executionFailure,
+  fromApiError,
+  fromPageResult,
+  jpegSize,
+  LIVE_JPEG_QUALITY,
+  LIVE_MAX_WIDTH,
+  movedFailure,
+  type PageDialog,
+  PageEngine,
+  type PageTarget,
+  pushBounded,
+  SCRIPTED_OPERATIONS,
+  toScreenshot,
+  withoutDataPayload,
+} from "./PageEngine.ts";
+import { call, type DebuggerTarget, listen, type WebExtensionApi } from "./WebExtension.ts";
+
+const OPERATIONS: ReadonlyArray<PreviewAutomationOperation> = [
+  ...SCRIPTED_OPERATIONS,
+  "setColorScheme",
+  "resize",
+];
+
+// The browser shows a "being debugged" bar on every tab while a debugger is attached, so an
+// agent tab lets go of it once it has been quiet this long.
+const IDLE_DETACH = "45 seconds";
+
+const MODIFIER_BITS: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+
+/** The keys an agent presses by name; a single character is sent as itself. */
+const NAMED_KEYS: Record<
+  string,
+  { readonly code: string; readonly keyCode: number; readonly text?: string }
+> = {
+  Enter: { code: "Enter", keyCode: 13, text: "\r" },
+  Tab: { code: "Tab", keyCode: 9 },
+  Escape: { code: "Escape", keyCode: 27 },
+  Backspace: { code: "Backspace", keyCode: 8 },
+  Delete: { code: "Delete", keyCode: 46 },
+  " ": { code: "Space", keyCode: 32, text: " " },
+  ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
+  ArrowUp: { code: "ArrowUp", keyCode: 38 },
+  ArrowRight: { code: "ArrowRight", keyCode: 39 },
+  ArrowDown: { code: "ArrowDown", keyCode: 40 },
+  Home: { code: "Home", keyCode: 36 },
+  End: { code: "End", keyCode: 35 },
+  PageUp: { code: "PageUp", keyCode: 33 },
+  PageDown: { code: "PageDown", keyCode: 34 },
+};
+
+const keyEvent = (key: string, modifiers: ReadonlyArray<string>) => {
+  const bits = modifiers.reduce((mask, modifier) => mask | (MODIFIER_BITS[modifier] ?? 0), 0);
+  const named = NAMED_KEYS[key];
+  if (named !== undefined) {
+    return {
+      key,
+      code: named.code,
+      windowsVirtualKeyCode: named.keyCode,
+      modifiers: bits,
+      // A chord is a shortcut, not typing.
+      ...(named.text !== undefined && (bits & ~MODIFIER_BITS.Shift!) === 0
+        ? { text: named.text }
+        : {}),
+    };
+  }
+  const upper = key.toUpperCase();
+  const single = key.length === 1;
+  return {
+    key,
+    ...(single && /[A-Z]/.test(upper) ? { code: `Key${upper}` } : {}),
+    ...(single && /\d/.test(key) ? { code: `Digit${key}` } : {}),
+    ...(single ? { windowsVirtualKeyCode: upper.charCodeAt(0) } : {}),
+    modifiers: bits,
+    ...(single && (bits & ~MODIFIER_BITS.Shift!) === 0 ? { text: key } : {}),
+  };
+};
+
+const PAGE_AGENT = pageAgent.toString();
+const encodeCommand = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+const MOVED_MARK = "__t3_agent_tab_moved__";
+const originGuard = (origin: string) =>
+  `if (location.origin !== ${encodeCommand(origin)}) throw new Error(${encodeCommand(MOVED_MARK)});`;
+
+// The browser sends a picture when the page changes; this caps how often one is taken.
+const SCREENCAST_INTERVAL_MS = 200;
+
+interface ScreencastFrame {
+  readonly sessionId: number;
+  readonly data: string;
+}
+
+const MOUSE_BUTTONS = { left: 1, right: 2, middle: 4 } as const;
+
+/** A request the page sent and the browser has not finished, by the protocol's request id. */
+interface PendingRequest {
+  readonly url: string;
+  readonly method: string;
+  readonly resourceType: string;
+  /** Seconds, on the protocol's monotonic clock. */
+  readonly startedAt: number;
+  /** Milliseconds since the epoch at `startedAt`. */
+  readonly wallMs: number;
+  /** Once a response came: the entry, so its end or failure lands on it. */
+  entry?: Mutable<PreviewAutomationNetworkEntry>;
+}
+
+type Mutable<A> = { -readonly [K in keyof A]: A[K] };
+
+// A page that never finishes its requests, as one that streams, does not grow this unbounded.
+const PENDING_LIMIT = 500;
+
+/** What a tab's pages logged and loaded while the debugger was attached to it. */
+interface TabLog {
+  readonly consoleEntries: Array<PreviewAutomationConsoleEntry>;
+  readonly networkEntries: Array<PreviewAutomationNetworkEntry>;
+  readonly pending: Map<string, PendingRequest>;
+  /** When the debugger last let go: what the browser replays from before then is kept already. */
+  detachedAtMs?: number;
+}
+
+interface RemoteObject {
+  readonly type?: string;
+  readonly value?: unknown;
+  readonly unserializableValue?: string;
+  readonly description?: string;
+}
+
+const remoteText = (argument: RemoteObject) => {
+  if (typeof argument.value === "string") return argument.value;
+  if (argument.value !== undefined) return JSON.stringify(argument.value) ?? String(argument.value);
+  return argument.unserializableValue ?? argument.description ?? argument.type ?? "";
+};
+
+// The browser's own messages quote a `data:` URL whole; everything from the first one goes.
+const withoutDataUrls = (text: string) =>
+  text.replace(/(?<![a-z\d])data:[^,;]*[,;][\s\S]*/i, withoutDataPayload);
+
+interface EvaluateResult {
+  readonly result?: { readonly value?: unknown };
+  readonly exceptionDetails?: {
+    readonly text?: string;
+    readonly exception?: { readonly description?: string };
+  };
+}
+
+/** Drives a page over the Chrome DevTools Protocol, with the input a person's would be. */
+export const layer = (
+  api: WebExtensionApi,
+  debuggerApi: NonNullable<WebExtensionApi["debugger"]>,
+) =>
+  Layer.effect(
+    PageEngine,
+    Effect.gen(function* () {
+      /**
+       * Each open dialog with what keeps the debugger attached while it is open. Detached,
+       * nothing would say the dialog closed, and the tab would read as blocked for good.
+       */
+      const dialogs = new Map<
+        number,
+        { readonly dialog: PageDialog; readonly hold: Scope.Closeable }
+      >();
+      /** Tabs being watched, with the pictures the browser sent and nobody has taken yet. */
+      const screencasts = new Map<number, Queue.Queue<ScreencastFrame, AutomationFailure>>();
+      /**
+       * Tabs whose emulated colour scheme, or viewport, lasts only while the debugger stays
+       * attached, so each holds the attachment.
+       */
+      const colorSchemes = new Map<number, Scope.Closeable>();
+      const viewports = new Map<number, Scope.Closeable>();
+      /**
+       * Each agent tab's console and network, kept across detaching. Nothing is seen while the
+       * debugger is detached; on attaching again the browser replays the console messages it
+       * kept for the page, and those from before the detach are dropped as already kept.
+       */
+      const logs = new Map<number, TabLog>();
+      const logOf = (tabId: number) => {
+        const known = logs.get(tabId);
+        if (known !== undefined) return known;
+        const created: TabLog = { consoleEntries: [], networkEntries: [], pending: new Map() };
+        logs.set(tabId, created);
+        return created;
+      };
+
+      const command = (tabId: number, method: string, params?: object) =>
+        call(`debugger ${method}`, () => debuggerApi.sendCommand({ tabId }, method, params));
+
+      const attach = (tabId: number) =>
+        call("debugger.attach", () => debuggerApi.attach({ tabId }, "1.3")).pipe(
+          // This extension's own attachment outlives a restart of its worker.
+          Effect.catchIf(
+            (error) => /already attached/i.test(error.message),
+            () =>
+              call("debugger.detach", () => debuggerApi.detach({ tabId })).pipe(
+                Effect.andThen(call("debugger.attach", () => debuggerApi.attach({ tabId }, "1.3"))),
+              ),
+          ),
+          Effect.andThen(command(tabId, "Page.enable")),
+          // Diagnostics only: a tab that cannot report them is still driven.
+          Effect.andThen(
+            Effect.forEach(
+              ["Runtime.enable", "Network.enable", "Log.enable"],
+              (method) => command(tabId, method).pipe(Effect.ignore),
+              { discard: true },
+            ),
+          ),
+          Effect.mapError(
+            (error) =>
+              new AutomationFailure({
+                tag: "PreviewAutomationUnavailableError",
+                message: `The browser's debugger could not attach to the tab: ${error.message}`,
+              }),
+          ),
+        );
+
+      const attached = yield* RcMap.make({
+        lookup: (tabId: number) =>
+          Effect.acquireRelease(attach(tabId), () =>
+            Effect.gen(function* () {
+              // Detached, the browser no longer says when a dialog closes, or a request ends.
+              dialogs.delete(tabId);
+              const log = logs.get(tabId);
+              if (log !== undefined) {
+                log.pending.clear();
+                log.detachedAtMs = yield* Clock.currentTimeMillis;
+              }
+              yield* call("debugger.detach", () => debuggerApi.detach({ tabId }));
+            }).pipe(Effect.ignore),
+          ),
+        idleTimeToLive: IDLE_DETACH,
+      });
+
+      // Untraced, here and below: each is one step of a request that has its own span.
+      const send = Effect.fnUntraced(function* (tabId: number, method: string, params?: object) {
+        yield* RcMap.get(attached, tabId);
+        return yield* command(tabId, method, params).pipe(Effect.mapError(fromApiError));
+      }, Effect.scoped);
+
+      const closeDialog = Effect.fnUntraced(function* (tabId: number) {
+        const open = dialogs.get(tabId);
+        dialogs.delete(tabId);
+        if (open !== undefined) yield* Scope.close(open.hold, Exit.void);
+      });
+
+      const pin = Effect.fnUntraced(function* (pins: Map<number, Scope.Closeable>, tabId: number) {
+        if (pins.has(tabId)) return;
+        const scope = yield* Scope.make();
+        pins.set(tabId, scope);
+        yield* RcMap.get(attached, tabId).pipe(
+          Scope.provide(scope),
+          Effect.tapError(() => unpin(pins, tabId)),
+        );
+      });
+
+      const unpin = Effect.fnUntraced(function* (
+        pins: Map<number, Scope.Closeable>,
+        tabId: number,
+      ) {
+        const scope = pins.get(tabId);
+        pins.delete(tabId);
+        if (scope !== undefined) yield* Scope.close(scope, Exit.void);
+      });
+
+      const isoAt = (ms: number) =>
+        DateTime.formatIso(DateTime.makeUnsafe(Number.isFinite(ms) ? ms : 0));
+
+      /** Keeps what a tab's page logged or loaded, from the protocol's events. */
+      const collect = (tabId: number, method: string, params: unknown): void => {
+        const event = (params ?? {}) as Record<string, unknown>;
+        const log = logOf(tabId);
+        const logged = (
+          level: string,
+          text: string,
+          timestamp: unknown,
+          source: string | undefined,
+        ) => {
+          const at = typeof timestamp === "number" ? timestamp : undefined;
+          if (at !== undefined && log.detachedAtMs !== undefined && at <= log.detachedAtMs) return;
+          pushBounded(log.consoleEntries, {
+            level,
+            text: text.slice(0, DIAGNOSTIC_TEXT_LIMIT),
+            timestamp: isoAt(at ?? 0),
+            ...(source === undefined ? {} : { source }),
+          });
+        };
+        switch (method) {
+          case "Runtime.consoleAPICalled": {
+            const args = Array.isArray(event.args) ? (event.args as Array<RemoteObject>) : [];
+            return logged(
+              typeof event.type === "string" ? event.type : "log",
+              args.map(remoteText).join(" "),
+              event.timestamp,
+              undefined,
+            );
+          }
+          case "Runtime.exceptionThrown": {
+            const details = (event.exceptionDetails ?? {}) as {
+              readonly text?: string;
+              readonly exception?: RemoteObject;
+            };
+            return logged(
+              "error",
+              details.exception?.description ?? details.text ?? "Uncaught exception",
+              event.timestamp,
+              "exception",
+            );
+          }
+          case "Log.entryAdded": {
+            const entry = (event.entry ?? {}) as {
+              readonly level?: string;
+              readonly text?: string;
+              readonly source?: string;
+              readonly timestamp?: number;
+            };
+            // Verbose entries are the browser's performance hints, many and seldom useful.
+            if (entry.level === "verbose") return;
+            return logged(
+              entry.level ?? "info",
+              withoutDataUrls(entry.text ?? ""),
+              entry.timestamp,
+              entry.source,
+            );
+          }
+          case "Network.requestWillBeSent": {
+            const requestId = event.requestId as string;
+            const request = (event.request ?? {}) as {
+              readonly url?: string;
+              readonly method?: string;
+            };
+            const redirect = event.redirectResponse as { readonly status?: number } | undefined;
+            const earlier = log.pending.get(requestId);
+            const startedAt = typeof event.timestamp === "number" ? event.timestamp : 0;
+            // A redirect reuses the request's id: the hop that ended is an entry of its own.
+            if (earlier !== undefined && redirect !== undefined && earlier.entry === undefined) {
+              pushBounded(log.networkEntries, {
+                url: earlier.url,
+                method: earlier.method,
+                status: redirect.status ?? null,
+                failed: false,
+                timestamp: isoAt(earlier.wallMs + (startedAt - earlier.startedAt) * 1000),
+                resourceType: earlier.resourceType,
+                durationMs: Math.round((startedAt - earlier.startedAt) * 1000),
+              });
+            }
+            log.pending.delete(requestId);
+            log.pending.set(requestId, {
+              url: withoutDataPayload(request.url ?? ""),
+              method: request.method ?? "GET",
+              resourceType: typeof event.type === "string" ? event.type.toLowerCase() : "other",
+              startedAt,
+              wallMs: typeof event.wallTime === "number" ? event.wallTime * 1000 : 0,
+            });
+            for (const oldest of log.pending.keys()) {
+              if (log.pending.size <= PENDING_LIMIT) break;
+              log.pending.delete(oldest);
+            }
+            return;
+          }
+          case "Network.responseReceived": {
+            const pending = log.pending.get(event.requestId as string);
+            if (pending === undefined || pending.entry !== undefined) return;
+            const response = (event.response ?? {}) as { readonly status?: number };
+            const at = typeof event.timestamp === "number" ? event.timestamp : pending.startedAt;
+            // Kept at its response, as the built-in browser keeps it: a stream may never end.
+            const entry: Mutable<PreviewAutomationNetworkEntry> = {
+              url: pending.url,
+              method: pending.method,
+              status: response.status ?? null,
+              failed: false,
+              timestamp: isoAt(pending.wallMs + (at - pending.startedAt) * 1000),
+              resourceType: pending.resourceType,
+              durationMs: Math.round((at - pending.startedAt) * 1000),
+            };
+            pending.entry = entry;
+            return pushBounded(log.networkEntries, entry);
+          }
+          case "Network.loadingFinished":
+          case "Network.loadingFailed": {
+            const requestId = event.requestId as string;
+            const pending = log.pending.get(requestId);
+            log.pending.delete(requestId);
+            if (pending === undefined) return;
+            const at = typeof event.timestamp === "number" ? event.timestamp : pending.startedAt;
+            const durationMs = Math.round((at - pending.startedAt) * 1000);
+            if (method === "Network.loadingFinished") {
+              if (pending.entry !== undefined) pending.entry.durationMs = durationMs;
+              return;
+            }
+            const errorText =
+              event.canceled === true ? "canceled" : String(event.errorText ?? "failed");
+            if (pending.entry !== undefined) {
+              pending.entry.failed = true;
+              pending.entry.errorText = errorText;
+              pending.entry.durationMs = durationMs;
+              return;
+            }
+            return pushBounded(log.networkEntries, {
+              url: pending.url,
+              method: pending.method,
+              status: null,
+              failed: true,
+              errorText,
+              timestamp: isoAt(pending.wallMs + durationMs),
+              resourceType: pending.resourceType,
+              durationMs,
+            });
+          }
+        }
+      };
+
+      const forget = Effect.fnUntraced(function* (tabId: number) {
+        yield* closeDialog(tabId);
+        logs.delete(tabId);
+        yield* unpin(colorSchemes, tabId);
+        yield* unpin(viewports, tabId);
+        const screencast = screencasts.get(tabId);
+        if (screencast !== undefined) {
+          yield* Queue.fail(
+            screencast,
+            executionFailure("The browser's debugger let go of the tab."),
+          );
+        }
+        yield* RcMap.invalidate(attached, tabId);
+      });
+
+      yield* listen(debuggerApi.onEvent).pipe(
+        Stream.runForEach(
+          Effect.fnUntraced(function* ([source, method, params]) {
+            const tabId = (source as DebuggerTarget).tabId;
+            if (tabId === undefined) return;
+            if (method === "Page.screencastFrame") {
+              const frame = params as Partial<ScreencastFrame>;
+              const screencast = screencasts.get(tabId);
+              if (frame.sessionId === undefined) return;
+              if (screencast === undefined || frame.data === undefined) {
+                return yield* command(tabId, "Page.screencastFrameAck", {
+                  sessionId: frame.sessionId,
+                }).pipe(Effect.ignore);
+              }
+              return yield* Queue.offer(screencast, {
+                sessionId: frame.sessionId,
+                data: frame.data,
+              });
+            }
+            if (method === "Page.javascriptDialogClosed") return yield* closeDialog(tabId);
+            if (method !== "Page.javascriptDialogOpening") return collect(tabId, method, params);
+            const opened = params as {
+              readonly type?: string;
+              readonly message?: string;
+              readonly defaultPrompt?: string;
+            };
+            yield* closeDialog(tabId);
+            const hold = yield* Scope.make();
+            dialogs.set(tabId, {
+              dialog: {
+                type: opened.type ?? "alert",
+                message: opened.message ?? "",
+                defaultValue: opened.defaultPrompt ?? "",
+              },
+              hold,
+            });
+            yield* RcMap.get(attached, tabId).pipe(Scope.provide(hold), Effect.ignore);
+          }),
+        ),
+        Effect.forkScoped,
+      );
+      // The user dismissing the browser's debugging bar detaches behind the worker's back.
+      yield* listen(debuggerApi.onDetach).pipe(
+        Stream.runForEach(([source]) => {
+          const tabId = (source as DebuggerTarget).tabId;
+          return tabId === undefined ? Effect.void : forget(tabId);
+        }),
+        Effect.forkScoped,
+      );
+
+      // A page blocked on a dialog answers nothing until the dialog is answered.
+      const unlessDialog = (tabId: number) =>
+        dialogs.has(tabId)
+          ? Effect.fail(
+              new AutomationFailure({
+                tag: "PreviewAutomationControlInterruptedError",
+                message: "The page is showing a dialog.",
+                detail: "dialogPending",
+              }),
+            )
+          : Effect.void;
+
+      const evaluateRaw = Effect.fnUntraced(function* (
+        tabId: number,
+        expression: string,
+        awaitPromise: boolean,
+      ) {
+        yield* unlessDialog(tabId);
+        const response = (yield* send(tabId, "Runtime.evaluate", {
+          expression,
+          awaitPromise,
+          returnByValue: true,
+          userGesture: true,
+        })) as EvaluateResult;
+        if (response.exceptionDetails !== undefined) {
+          const { exception, text } = response.exceptionDetails;
+          const thrown = exception?.description ?? text ?? "The script threw.";
+          return yield* thrown.includes(MOVED_MARK) ? movedFailure : executionFailure(thrown);
+        }
+        return response.result?.value ?? null;
+      });
+
+      // The guard is a statement of its own ahead of the script, so it runs in the same
+      // document as the script does and leaves the script's value as the result.
+      const evaluate = (page: PageTarget, expression: string, awaitPromise: boolean) =>
+        evaluateRaw(page.tabId, `${originGuard(page.origin)}\n${expression}`, awaitPromise);
+
+      // Input goes to whatever document the tab holds, so the site is checked right before it.
+      const input = Effect.fnUntraced(function* (page: PageTarget) {
+        yield* evaluateRaw(page.tabId, originGuard(page.origin), false);
+      });
+
+      return PageEngine.of({
+        operations: OPERATIONS,
+        run: Effect.fnUntraced(function* (page, command) {
+          const value = yield* evaluateRaw(
+            page.tabId,
+            `(${PAGE_AGENT})(${encodeCommand(command)},${encodeCommand(page.origin)})`,
+            false,
+          );
+          return yield* fromPageResult(value as PageResult | undefined);
+        }),
+        pointer: Effect.fnUntraced(function* (page, pointer) {
+          yield* input(page);
+          const { tabId } = page;
+          const at = { x: pointer.x, y: pointer.y };
+          yield* send(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+          if (pointer.action === "hover") return;
+          for (let clickCount = 1; clickCount <= pointer.clickCount; clickCount++) {
+            const press = { ...at, button: pointer.button, clickCount };
+            yield* send(tabId, "Input.dispatchMouseEvent", {
+              type: "mousePressed",
+              buttons: MOUSE_BUTTONS[pointer.button],
+              ...press,
+            });
+            yield* send(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", ...press });
+          }
+        }),
+        insertText: Effect.fnUntraced(function* (page, text) {
+          yield* input(page);
+          yield* send(page.tabId, "Input.insertText", { text });
+        }),
+        press: Effect.fnUntraced(function* (page, key, modifiers) {
+          yield* input(page);
+          const event = keyEvent(key, modifiers);
+          yield* send(page.tabId, "Input.dispatchKeyEvent", {
+            type: "text" in event ? "keyDown" : "rawKeyDown",
+            ...event,
+          });
+          yield* send(page.tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...event });
+        }),
+        screenshot: Effect.fnUntraced(function* (page, size) {
+          yield* input(page);
+          const captured = (yield* send(page.tabId, "Page.captureScreenshot", {
+            format: "png",
+          })) as { readonly data?: string };
+          // The debugger captures this tab whatever the window shows, so only the site can
+          // have changed under it.
+          yield* input(page);
+          return yield* toScreenshot(captured.data ?? "", size);
+        }),
+        evaluate,
+        setColorScheme: Effect.fnUntraced(function* (tabId, colorScheme) {
+          if (colorScheme === "system") {
+            yield* send(tabId, "Emulation.setEmulatedMedia", { features: [] });
+            return yield* unpin(colorSchemes, tabId);
+          }
+          yield* pin(colorSchemes, tabId);
+          yield* send(tabId, "Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-color-scheme", value: colorScheme }],
+          });
+        }),
+        // The page lays out at the size asked for; the window, and its tab, keep theirs.
+        resize: Effect.fnUntraced(function* (tabId, setting) {
+          if (setting._tag === "fill") {
+            // An override lasts only while attached, so a tab that holds none has none.
+            if (!viewports.has(tabId)) return;
+            yield* send(tabId, "Emulation.clearDeviceMetricsOverride");
+            return yield* unpin(viewports, tabId);
+          }
+          yield* pin(viewports, tabId);
+          yield* send(tabId, "Emulation.setDeviceMetricsOverride", {
+            width: setting.width,
+            height: setting.height,
+            // The display's own density, as the built-in browser keeps it.
+            deviceScaleFactor: 0,
+            mobile: false,
+          });
+        }),
+        // Attached now, a page loaded next has its requests seen from the first.
+        adopt: Effect.fnUntraced(function* (tabId) {
+          yield* RcMap.get(attached, tabId).pipe(Effect.scoped, Effect.ignore);
+        }),
+        // The browser shows its own dialogs to whoever has the tab.
+        prepare: Effect.fnUntraced(function* () {}),
+        diagnostics: Effect.fnUntraced(function* (page) {
+          const log = yield* Effect.sync(() => logs.get(page.tabId));
+          return {
+            consoleEntries: log?.consoleEntries.slice() ?? [],
+            networkEntries: log?.networkEntries.map((entry) => ({ ...entry })) ?? [],
+          };
+        }),
+        dialog: Effect.fn("PageEngine.dialog")((tabId) =>
+          Effect.sync(() => Option.fromUndefinedOr(dialogs.get(tabId)?.dialog)),
+        ),
+        answerDialog: Effect.fnUntraced(function* (tabId, accept, promptText) {
+          if (!dialogs.has(tabId)) return yield* executionFailure("The page shows no dialog.");
+          // Answered or not, the dialog is no longer waited on: when the browser says there
+          // is none to answer, a remembered one would block the tab for good.
+          yield* send(tabId, "Page.handleJavaScriptDialog", {
+            accept,
+            ...(promptText === undefined ? {} : { promptText }),
+          }).pipe(Effect.ensuring(closeDialog(tabId)));
+        }),
+        watch: Effect.fnUntraced(function* (tabId) {
+          yield* RcMap.get(attached, tabId);
+          const frames = yield* Queue.unbounded<ScreencastFrame, AutomationFailure>();
+          const acknowledge = (frame: ScreencastFrame) =>
+            command(tabId, "Page.screencastFrameAck", { sessionId: frame.sessionId }).pipe(
+              Effect.ignore,
+            );
+          yield* Effect.acquireRelease(
+            Effect.sync(() => screencasts.set(tabId, frames)),
+            () =>
+              Effect.sync(() => screencasts.delete(tabId)).pipe(
+                Effect.andThen(command(tabId, "Page.stopScreencast")),
+                Effect.ignore,
+              ),
+          );
+          yield* command(tabId, "Page.startScreencast", {
+            format: "jpeg",
+            quality: LIVE_JPEG_QUALITY,
+            maxWidth: LIVE_MAX_WIDTH,
+            maxHeight: LIVE_MAX_WIDTH,
+          }).pipe(Effect.mapError(fromApiError));
+          // The browser sends its next picture once this one is acknowledged, so it captures
+          // no faster than pictures are taken from here.
+          let taken: ScreencastFrame | undefined;
+          return {
+            intervalMs: SCREENCAST_INTERVAL_MS,
+            next: Effect.gen(function* () {
+              if (taken !== undefined) yield* acknowledge(taken);
+              taken = undefined;
+              const waiting = [yield* Queue.take(frames), ...(yield* Queue.clear(frames))];
+              const latest = waiting.pop();
+              yield* Effect.forEach(waiting, acknowledge, { discard: true });
+              taken = latest;
+              const jpeg = Result.getOrUndefined(Base64.decode(latest?.data ?? ""));
+              const size = jpeg === undefined ? undefined : jpegSize(jpeg);
+              if (jpeg === undefined || size === undefined) {
+                return yield* executionFailure("The browser sent no picture of the tab.");
+              }
+              return { ...size, jpeg };
+            }),
+          };
+        }),
+        release: forget,
+      });
+    }),
+  );

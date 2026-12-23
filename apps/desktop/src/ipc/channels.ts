@@ -58,6 +58,9 @@ export const GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL =
 export const GET_CLIENT_SETTINGS_CHANNEL = "desktop:get-client-settings";
 export const SET_CLIENT_SETTINGS_CHANNEL = "desktop:set-client-settings";
 export const SETUP_SNAP_SHOT_CHANNEL = "desktop:setup-snap-shot";
+export const RESTART_CUA_DRIVER_CHANNEL = "desktop:restart-cua-driver";
+export const GET_MAC_PERMISSION_STATES_CHANNEL = "desktop:get-mac-permission-states";
+export const RELAUNCH_FOR_MAC_PERMISSIONS_CHANNEL = "desktop:relaunch-for-mac-permissions";
 export const PREVIEW_SNAP_SHOT_CONFIG_CHANNEL = "desktop:preview-snap-shot-config";
 export const APPLY_SNAP_SHOT_CONFIG_CHANNEL = "desktop:apply-snap-shot-config";
 export const REQUEST_SNAP_SHOT_PERMISSIONS_CHANNEL = "desktop:request-snap-shot-permissions";
@@ -119,6 +122,7 @@ export const PREVIEW_CLEAR_CACHE_CHANNEL = "desktop:preview-clear-cache";
 export const PREVIEW_GET_CONFIG_CHANNEL = "desktop:preview-get-config";
 export const PREVIEW_IMPORT_SOURCES_CHANNEL = "desktop:preview-import-sources";
 export const PREVIEW_IMPORT_COOKIES_CHANNEL = "desktop:preview-import-cookies";
+export const OPEN_URL_IN_BROWSER_CHANNEL = "desktop:open-url-in-browser";
 export const PREVIEW_SET_ANNOTATION_THEME_CHANNEL = "desktop:preview-set-annotation-theme";
 export const PREVIEW_SET_ANNOTATION_SEND_ENABLED_CHANNEL =
   "desktop:preview-set-annotation-send-enabled";

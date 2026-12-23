@@ -556,6 +556,9 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       desktopTelemetryFd: 4,
       desktopTelemetryControlFd: 5,
       desktopAppUpdate: input.desktopAppUpdate,
+      ...(environment.isPackaged || hostEnv.T3CODE_CUA_DRIVER_PATH?.trim()
+        ? {}
+        : { downloadCuaDriver: true }),
       desktopBrowserFd: 6,
       desktopBrowserControlFd: 7,
       ...Option.match(input.resourceMonitorPath, {

@@ -51,7 +51,7 @@ import type {
   ProjectId,
   PreviewAnnotationPayload,
   ThreadContextRecord,
-  EnvironmentContextRecord,
+  MachineMentionRecord,
   ResolvedKeybindingsConfig,
   RuntimeMode,
   RuntimeRequestId,
@@ -259,6 +259,7 @@ import {
   terminalContextReference,
   terminalContextRecord,
   threadContextReference,
+  appContextRecord,
   environmentContextReference,
 } from "~/lib/composerContextRecords";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
@@ -507,7 +508,7 @@ export interface ChatComposerHandle {
     previewAnnotations: PreviewAnnotationPayload[];
     reviewComments: ReviewCommentContext[];
     threadContexts: ThreadContextRecord[];
-    environmentContexts: EnvironmentContextRecord[];
+    environmentContexts: MachineMentionRecord[];
     selectedPromptEffort: string | null;
     selectedModelSelection: ModelSelection;
     /** Set when `selectedModelSelection` was moved off an account at its usage limit. */
@@ -2939,9 +2940,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       return;
     }
-    if (item.type === "environment") {
+    if (item.type === "app" || item.type === "environment") {
       if (trigger.kind !== "path") return;
-      const record = environmentContextRecord(item.environmentId, item.label);
+      const record =
+        item.type === "app"
+          ? appContextRecord(item.application, item.environmentId)
+          : environmentContextRecord(item.environmentId, item.label);
       const replacement = `${formatInlineContextReference(environmentContextReference(record))} `;
       const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
         snapshot.value,

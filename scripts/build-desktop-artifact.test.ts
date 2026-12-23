@@ -11,13 +11,21 @@ import * as FileSystem from "effect/FileSystem";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import {
   buildDesktopBundles,
+  CuaDriverBundleMissingFileError,
+  CuaDriverChecksumMismatchError,
+  resolveCuaDriverAsset,
+  stageCuaDriverBundle,
+  stageCuaDriverExecutable,
   BundleNotSelfContainedError,
   BuildCommandFailedError,
   readWorkspaceConfig,
@@ -47,6 +55,7 @@ import {
   WSL_RUNTIME_ARCHIVE_NAME,
   wslRuntimeArchiveStem,
 } from "./build-desktop-artifact.ts";
+import { SAFARI_EXTENSION_BUNDLE, withSafariExtension } from "./sign-macos.ts";
 import {
   ReleasePackageManifestError,
   releasePackageFiles,
@@ -91,6 +100,23 @@ const makeLinuxCliArchiveFixture = Effect.fn("test.makeLinuxCliArchiveFixture")(
   assert.equal(Number(yield* tar.exitCode), 0);
   return path.join(input.root, archiveName);
 });
+
+function mockProcess(code: number) {
+  return ChildProcessSpawner.makeHandle({
+    pid: ChildProcessSpawner.ProcessId(1),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(code)),
+    exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(code) }),
+    isRunning: Effect.succeed(false),
+    kill: () => Effect.void,
+    unref: Effect.succeed(Effect.void),
+    stdin: Sink.drain,
+    stdout: Stream.empty,
+    stderr: Stream.empty,
+    all: Stream.empty,
+    getInputFd: () => Sink.drain,
+    getOutputFd: () => Stream.empty,
+  });
+}
 
 const WINDOWS_PAYLOAD_FIXTURE_VERSION = "1.2.3";
 
@@ -198,6 +224,14 @@ const makePackagedAppFixture = Effect.fn("test.makePackagedAppFixture")(function
   yield* Effect.promise(() =>
     createPackageWithOptions(sourceDir, path.join(resourcesDir, "app.asar"), {}),
   );
+  const extensionPlist = path.join(
+    resourcesDir,
+    "../PlugIns",
+    SAFARI_EXTENSION_BUNDLE,
+    "Contents/Info.plist",
+  );
+  yield* fs.makeDirectory(path.dirname(extensionPlist), { recursive: true });
+  yield* fs.writeFileString(extensionPlist, "<plist/>");
   return { stageDistDir } as const;
 });
 
@@ -237,6 +271,131 @@ const makeLinuxPackagedAppFixture = Effect.fn("test.makeLinuxPackagedAppFixture"
 );
 
 it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
+  it.effect("rejects corrupt release downloads before extraction or staging", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cua-checksum-" });
+        const commands: string[] = [];
+        const spawnerLayer = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) => {
+            const child = command as unknown as { command: string; args: readonly string[] };
+            commands.push(child.command);
+            const output = child.args[child.args.indexOf("--output") + 1];
+            return child.command === "curl" && output !== undefined
+              ? Effect.as(fs.writeFileString(output, "corrupted archive"), mockProcess(0))
+              : Effect.succeed(mockProcess(0));
+          }),
+        );
+        const error = yield* Effect.flip(
+          stageCuaDriverExecutable({
+            platform: "linux",
+            arch: "x64",
+            repoRoot: root,
+            stageRoot: root,
+            stageResourcesDir: path.join(root, "resources"),
+            verbose: false,
+          }).pipe(Effect.provide(spawnerLayer)),
+        );
+        assert.instanceOf(error, CuaDriverChecksumMismatchError);
+        assert.deepStrictEqual(commands, ["curl"]);
+        assert.isFalse(yield* fs.exists(path.join(root, "resources", "cua-driver")));
+        const cache = path.join(root, "node_modules/.cache/t3code/cua-driver");
+        assert.deepStrictEqual(yield* fs.readDirectory(cache), []);
+      }),
+    ),
+  );
+
+  it("bundles the universal Cua Driver on every macOS arch", () => {
+    for (const arch of ["arm64", "x64", "universal"] as const) {
+      assert.include(resolveCuaDriverAsset("mac", arch).archiveName, "darwin-universal-binary");
+    }
+    for (const platform of ["linux", "win"] as const) {
+      assert.throws(() => resolveCuaDriverAsset(platform, "universal"), /no release asset/);
+    }
+  });
+
+  it.effect.each([
+    { platform: "mac", arch: "universal" },
+    { platform: "linux", arch: "x64" },
+    { platform: "win", arch: "x64" },
+  ] as const)(
+    "stages the $platform/$arch release layout with its companions",
+    ({ platform, arch }) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cua-bundle-" });
+          const extractDir = path.join(root, "extract");
+          const stageResourcesDir = path.join(root, "resources");
+          // The real `-binary` archive layouts: every file sits at the root.
+          const members =
+            platform === "win"
+              ? [
+                  "cua-driver.exe",
+                  "cua-driver-uia.exe",
+                  "cua-cursor-theme.exe",
+                  "cua_driver_sdk.dll",
+                  "cua_driver_node_runtime.node",
+                ]
+              : platform === "linux"
+                ? [
+                    "cua-driver",
+                    "cua-cursor-theme",
+                    "libcua_driver_sdk.so",
+                    "cua_driver_node_runtime.node",
+                    "wayland-helper/winrects@cua/extension.js",
+                  ]
+                : ["cua-driver", "cua-cursor-theme", "libcua_driver_sdk.dylib"];
+          for (const member of [...members, "cua_driver_abi.h"]) {
+            const target = path.join(extractDir, member);
+            yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+            yield* fs.writeFileString(target, member);
+          }
+          yield* stageCuaDriverBundle({ platform, arch, extractDir, stageResourcesDir });
+          const destination = path.join(stageResourcesDir, "cua-driver");
+          if (platform === "mac") {
+            assert.equal(yield* fs.readFileString(destination), "cua-driver");
+          } else {
+            for (const member of members) {
+              assert.equal(yield* fs.readFileString(path.join(destination, member)), member);
+            }
+          }
+          if ((yield* HostProcess.Platform) !== "win32" && platform !== "win") {
+            const binary = platform === "mac" ? destination : path.join(destination, "cua-driver");
+            assert.equal((yield* fs.stat(binary)).mode & 0o777, 0o755);
+          }
+        }),
+      ),
+  );
+
+  it.effect("rejects an incomplete Windows bundle before publishing a staged CLI", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cua-incomplete-" });
+        const extractDir = path.join(root, "extract");
+        const stageResourcesDir = path.join(root, "resources");
+        yield* fs.makeDirectory(extractDir);
+        yield* fs.writeFileString(path.join(extractDir, "cua-driver.exe"), "cli");
+        const error = yield* Effect.flip(
+          stageCuaDriverBundle({
+            platform: "win",
+            arch: "x64",
+            extractDir,
+            stageResourcesDir,
+          }),
+        );
+        assert.instanceOf(error, CuaDriverBundleMissingFileError);
+        assert.isFalse(yield* fs.exists(path.join(stageResourcesDir, "cua-driver")));
+      }),
+    ),
+  );
+
   it.effect(
     "builds web, server and desktop with the resolved version, restores changed manifests and preserves edits to matching ones",
     () =>
@@ -1038,6 +1197,63 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       /<key>com\.apple\.developer\.web-browser\.public-key-credential<\/key>\s*<true\/>/u,
     );
   });
+
+  it.effect(
+    "places the Safari extension in the Mac app and signs it with its own entitlements",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const extraFiles = (platform: "mac" | "linux" | "win") =>
+            createBuildConfig(platform, "dir", "1.2.3", false, false, undefined, undefined).pipe(
+              Effect.map((config) => config.extraFiles),
+            );
+          assert.deepStrictEqual(yield* extraFiles("mac"), [
+            { from: "apps/desktop/prod-resources/safari-extension", to: "PlugIns" },
+          ]);
+          assert.isUndefined(yield* extraFiles("linux"));
+          assert.isUndefined(yield* extraFiles("win"));
+
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const app = path.join(
+            yield* fs.makeTempDirectoryScoped({ prefix: "t3-sign-macos-" }),
+            "T3 Code.app",
+          );
+          const extension = path.join(app, "Contents/PlugIns", SAFARI_EXTENSION_BUNDLE);
+          const executable = path.join(extension, "Contents/MacOS/T3SafariExtension");
+          yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
+          // electron-builder's own rule, which skips every plug-in.
+          const options = withSafariExtension(
+            {
+              app,
+              ignore: (file) => file.startsWith("/Contents/PlugIns", app.length),
+              optionsForFile: () => ({ entitlements: "app.plist", hardenedRuntime: true }),
+            },
+            "extension.plist",
+          );
+          const ignored = options.ignore as (file: string) => boolean;
+          const entitlements = (file: string) =>
+            options.optionsForFile?.(file, { platform: "darwin" }).entitlements;
+
+          assert.deepStrictEqual(options.binaries, [extension]);
+          for (const file of [extension, executable]) {
+            assert.isFalse(ignored(file), file);
+            assert.equal(entitlements(file), "extension.plist");
+          }
+          assert.isTrue(ignored(path.join(extension, "Contents/Resources/icons/16.png")));
+          assert.isTrue(ignored(path.join(app, "Contents/PlugIns/Other.plugin")));
+          const main = path.join(app, "Contents/MacOS/T3 Code");
+          assert.isFalse(ignored(main));
+          assert.equal(entitlements(main), "app.plist");
+        }),
+      ).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+          ),
+        ),
+      ),
+  );
 
   it.effect("signs Windows builds with signtool on Windows and the jsign hook elsewhere", () =>
     Effect.gen(function* () {

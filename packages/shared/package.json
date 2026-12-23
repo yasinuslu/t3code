@@ -9,6 +9,10 @@
     "./messageTimestamp": "./src/messageTimestamp.ts",
     "./markdownFileIcon": "./src/markdownFileIcon.ts",
     "./png": "./src/png.ts",
+    "./recordingProof": {
+      "types": "./src/recordingProof.ts",
+      "import": "./src/recordingProof.ts"
+    },
     "./pullRequestAnchor": "./src/pullRequestAnchor.ts",
     "./pullRequestArtifact": "./src/pullRequestArtifact.ts",
     "./changedFileKind": "./src/changedFileKind.ts",
@@ -110,6 +114,10 @@
     "./promptLinks": "./src/promptLinks.ts",
     "./threadLinks": "./src/threadLinks.ts",
     "./workflowRunLinks": "./src/workflowRunLinks.ts",
+    "./nativeAppMentions": {
+      "types": "./src/nativeAppMentions.ts",
+      "import": "./src/nativeAppMentions.ts"
+    },
     "./composerContextReferences": "./src/composerContextReferences.ts",
     "./questionAnswers": "./src/questionAnswers.ts",
     "./diffExcerpt": "./src/diffExcerpt.ts",
@@ -214,6 +222,14 @@
     "./assistantInsights": "./src/assistantInsights.ts",
     "./hostRequest": "./src/hostRequest.ts",
     "./turnFoldReplies": "./src/turnFoldReplies.ts",
+    "./cuaDriverRelease": {
+      "types": "./src/cuaDriverRelease.ts",
+      "import": "./src/cuaDriverRelease.ts"
+    },
+    "./cuaDriverHostOptions": {
+      "types": "./src/cuaDriverHostOptions.ts",
+      "import": "./src/cuaDriverHostOptions.ts"
+    },
     "./elementProps": "./src/elementProps.ts",
     "./threadPreviewLinks": "./src/threadPreviewLinks.ts",
     "./accountBalancing": "./src/accountBalancing.ts",
