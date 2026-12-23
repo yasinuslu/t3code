@@ -36,6 +36,8 @@ export const DesktopCuaDriverRequest = Schema.Struct({
   type: Schema.Literal("cuaDriverRequest"),
   requestId: TrimmedNonEmptyString,
   enabled: Schema.Boolean,
+  /** Driver the server downloaded, for a desktop app that bundles none. */
+  driverPath: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type DesktopCuaDriverRequest = typeof DesktopCuaDriverRequest.Type;
 

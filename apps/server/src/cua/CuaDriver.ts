@@ -561,7 +561,10 @@ export const makeStandaloneHostFactory = Effect.fn("CuaDriver.standaloneHostFact
   );
 });
 
-export const makeDesktopHostFactory = Effect.fn("CuaDriver.desktopHostFactory")(function* () {
+export const makeDesktopHostFactory = Effect.fn("CuaDriver.desktopHostFactory")(function* (
+  /** Set when the desktop app bundles no driver. */
+  resolveBinary?: Effect.Effect<string, CuaDriverInstallError>,
+) {
   const receiver = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
   const random = yield* SecureRandom.SecureRandom;
   const pending = new Map<string, Deferred.Deferred<DesktopCuaDriverReport>>();
@@ -582,6 +585,7 @@ export const makeDesktopHostFactory = Effect.fn("CuaDriver.desktopHostFactory")(
 
   // Subscribe once for the service, then allocate a fresh request for each lazy start.
   return Effect.gen(function* () {
+    const driverPath = resolveBinary === undefined ? undefined : yield* resolveBinary;
     const requestId = yield* random.uuidV4();
     const ready = yield* Deferred.make<DesktopCuaDriverReport>();
     const exit = yield* Deferred.make<void>();
@@ -592,7 +596,7 @@ export const makeDesktopHostFactory = Effect.fn("CuaDriver.desktopHostFactory")(
       start: Effect.gen(function* () {
         requested = true;
         yield* receiver
-          .requestCuaDriver(requestId, true)
+          .requestCuaDriver(requestId, true, driverPath)
           .pipe(Effect.mapError((cause) => new CuaDriverDesktopRequestError({ requestId, cause })));
         const reportOption = yield* Deferred.await(ready).pipe(Effect.timeoutOption(START_TIMEOUT));
         if (Option.isNone(reportOption)) {
@@ -647,6 +651,10 @@ export const layer = Layer.effect(
     // The desktop host owns the driver it bundles. Elsewhere an explicit
     // executable wins, then the pinned release T3 downloads on first use.
     if (config.mode === "desktop" && config.desktopTelemetryControlFd !== undefined) {
+      if (config.downloadCuaDriver === true) {
+        const installation = yield* CuaDriverInstallation.CuaDriverInstallation;
+        return yield* make(yield* makeDesktopHostFactory(installation.executable), installation);
+      }
       return yield* make(yield* makeDesktopHostFactory(), {
         status: Effect.succeed({ state: "bundled" as const }),
         ensureInstalled: () => Effect.succeed({ state: "bundled" as const }),

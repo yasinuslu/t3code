@@ -106,6 +106,7 @@ const resolveEmbeddedDriverPath = (
     DesktopEnvironment.DesktopEnvironment["Service"],
     "isPackaged" | "platform" | "resourcesPath" | "path"
   >,
+  downloadedPath: string | undefined,
 ): Option.Option<string> =>
   desktop.isPackaged
     ? Option.some(
@@ -120,6 +121,7 @@ const resolveEmbeddedDriverPath = (
     : Option.fromNullishOr(environment.T3CODE_CUA_DRIVER_PATH).pipe(
         Option.map((value) => value.trim()),
         Option.filter((value) => value.length > 0),
+        Option.orElse(() => Option.fromNullishOr(downloadedPath)),
       );
 
 interface OwnedHost {
@@ -241,7 +243,7 @@ export const make = Effect.fn("desktop.cuaDriver.make")(function* (
       );
       return;
     }
-    const binaryPath = resolveEmbeddedDriverPath(process.env, environment);
+    const binaryPath = resolveEmbeddedDriverPath(process.env, environment, request.driverPath);
     if (Option.isNone(binaryPath)) {
       yield* unavailable(
         request.requestId,

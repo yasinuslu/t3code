@@ -192,6 +192,7 @@ export class DesktopTelemetryReceiver extends Context.Service<
     readonly requestCuaDriver: (
       requestId: string,
       enabled: boolean,
+      driverPath?: string,
     ) => Effect.Effect<void, DesktopTelemetryControlError>;
     readonly setDiagnosticsDemand: (
       enabled: boolean,
@@ -772,8 +773,14 @@ export const make = Effect.fn("resourceTelemetry.desktopTelemetryReceiver.make")
     subscribeHealth: subscribeBeforeSnapshotWithoutMutex(healthChanges, Ref.get(health)),
     cuaReports: Stream.fromPubSub(cuaReports),
     requestCuaDriver: Effect.fn("DesktopTelemetryReceiver.requestCuaDriver")(
-      function (requestId, enabled) {
-        return sendControlMessage({ version: 1, type: "cuaDriverRequest", requestId, enabled });
+      function (requestId, enabled, driverPath) {
+        return sendControlMessage({
+          version: 1,
+          type: "cuaDriverRequest",
+          requestId,
+          enabled,
+          ...(driverPath === undefined ? {} : { driverPath }),
+        });
       },
     ),
     setDiagnosticsDemand,
