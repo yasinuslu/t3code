@@ -96,6 +96,9 @@ export interface PairedExternalBrowser extends ExternalBrowserHost {
   readonly lastSeenAt: string;
 }
 
+// Carry an explicit preview_open reveal through navigation only on the in-process host.
+export const explicitReveal = Symbol("explicitReveal");
+
 export interface PreviewAutomationInvokeInput {
   readonly scope: McpInvocationContext.McpThreadInvocationScope;
   readonly operation: PreviewAutomationOperation;

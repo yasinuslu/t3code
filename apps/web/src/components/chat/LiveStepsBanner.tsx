@@ -1,30 +1,32 @@
-import type { OrchestrationV2PlanArtifact, OrchestrationV2Run } from "@t3tools/contracts";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { CheckCheckIcon, ChevronDownIcon, ChevronUpIcon, ListChecksIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useForkFeature } from "~/forkFeatures";
+import { useThreadStructureValue } from "~/state/entities";
 import { Button } from "../ui/button";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
-import { selectLiveTodoList, stepProgress, type TimelineRowRef } from "./liveSteps.logic";
+import { selectLiveTodoList, stepProgress } from "./liveSteps.logic";
 import { StepChecklist } from "./StepChecklist";
+
+const selectLiveSteps = (structure: ThreadStructure | null) =>
+  structure === null
+    ? null
+    : selectLiveTodoList(structure.runs, structure.plans, structure.turnItems);
 
 /**
  * The agent's step list pinned above the composer. Open while the run works, a one-line summary
  * once it ends, and gone once dismissed or when a newer run writes no list.
  */
 export function useLiveStepsBannerItem(
-  projection: {
-    readonly runs: ReadonlyArray<OrchestrationV2Run>;
-    readonly plans: ReadonlyArray<OrchestrationV2PlanArtifact>;
-    readonly turnItems: ReadonlyArray<TimelineRowRef>;
-  } | null,
+  threadRef: ScopedThreadRef | null,
 ): ComposerBannerStackItem | null {
+  const selected = useThreadStructureValue(threadRef, selectLiveSteps);
   const enabled = useForkFeature("liveSteps");
   const [openByPlan, setOpenByPlan] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [dismissedPlan, setDismissedPlan] = useState<string | null>(null);
-  if (!enabled || projection === null) return null;
-  const selected = selectLiveTodoList(projection.runs, projection.plans, projection.turnItems);
-  if (selected === null) return null;
+  if (!enabled || selected === null) return null;
   const { plan, live } = selected;
   if (!live && dismissedPlan === plan.id) return null;
   const { done, total, current } = stepProgress(plan.steps);

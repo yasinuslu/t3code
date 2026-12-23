@@ -198,6 +198,7 @@
     "./work-log/user-input": "./src/work-log/userInput.ts",
     "./work-log/item-detail": "./src/work-log/itemDetail.ts",
     "./work-log/thread-feed": "./src/work-log/threadFeed.ts",
+    "./work-log/run-folds": "./src/work-log/runFolds.ts",
     "./work-log/entry-icon": "./src/work-log/entryIcon.ts",
     "./work-log/presentation": "./src/work-log/presentation.ts",
     "./work-log/tool-presentation": "./src/work-log/toolPresentation.ts",
@@ -275,9 +276,6 @@
     "./state/preview-links": "./src/state/previewLinks.ts",
     "./state/work-overview": "./src/state/workOverview.ts",
     "./state/context-breakdown": "./src/state/contextBreakdown.ts"
-  },
-  "scripts": {
-    "test": "vp test run"
   },
   "dependencies": {
     "@pierre/diffs": "catalog:",
