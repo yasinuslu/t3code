@@ -494,8 +494,9 @@ it.effect("steps of idle threads go and everything a person reads stays", () =>
         step("failed", 3, { status: "failed" }),
         step("page", 4, { output: { htmlRender: { attachmentId: "page" } } }),
         step("recording", 5, { toolName: "mcp__t3-code__preview_recording_stop" }),
+        step("component", 6, { toolName: "mcp__t3-code__render_component" }),
         turnItemUpdatedEvent(`event:${id}:answer`, {
-          ...makeDynamicToolItem(threadId, TurnItemId.make(`${id}/answer`), now, { ordinal: 6 }),
+          ...makeDynamicToolItem(threadId, TurnItemId.make(`${id}/answer`), now, { ordinal: 7 }),
           type: "assistant_message",
           messageId: MessageId.make(`message:${id}`),
           text: "Done",
@@ -546,7 +547,7 @@ it.effect("steps of idle threads go and everything a person reads stays", () =>
         makeRun(working, RunId.make("run:working"), now, { status: "running" }),
       ),
     ]);
-    const all = ["read", "unnamed", "failed", "page", "recording", "answer"];
+    const all = ["read", "unnamed", "failed", "page", "recording", "component", "answer"];
     const kept = all.slice(2);
     const remaining = Effect.forEach(
       ["child", "main", "side", "working", "forked", "native"],
@@ -609,8 +610,13 @@ it.effect("output from before a compaction shrinks two days later, once", () =>
         output: log,
         updatedAt: DateTime.add(now, { minutes: 1 }),
       },
-      { ...base("compaction", 6), type: "compaction", driver: TEST_PROVIDER_DRIVER },
-      { ...base("later", 7), type: "command_execution", input: "make", output: log },
+      makeDynamicToolItem(threadId, TurnItemId.make("component"), now, {
+        ordinal: 6,
+        toolName: "mcp__t3-code__render_component",
+        input: { tag: "t3-callout", props: {}, text: "x".repeat(20_000) },
+      }),
+      { ...base("compaction", 7), type: "compaction", driver: TEST_PROVIDER_DRIVER },
+      { ...base("later", 8), type: "command_execution", input: "make", output: log },
     ];
     yield* ingest([
       threadCreatedEvent("event:compacted", makeFixtureThread(threadId, now)),

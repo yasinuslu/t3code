@@ -83,10 +83,13 @@ export const makeStepRetention = (sql: SqlClient.SqlClient) => {
   )`;
 
   // Deleting a thread frees the recording that a preview_recording_stop result names.
+  // The chat draws a render_component call from its input, so it is part of the answer.
   const unread = sql`status IN ('completed', 'interrupted', 'cancelled')
     AND inline_work_output = 0
-    AND NOT (type = 'dynamic_tool'
-      AND COALESCE(json_extract(payload_json, '$.toolName'), '') LIKE '%preview_recording_stop')`;
+    AND NOT (type = 'dynamic_tool' AND (
+      COALESCE(json_extract(payload_json, '$.toolName'), '') LIKE '%preview_recording_stop'
+      OR COALESCE(json_extract(payload_json, '$.toolName'), '') LIKE '%render_component'
+    ))`;
 
   const deleteIdleSteps = Effect.fnUntraced(function* (
     now: DateTime.Utc,
