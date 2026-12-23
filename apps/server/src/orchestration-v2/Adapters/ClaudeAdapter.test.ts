@@ -12251,6 +12251,28 @@ describe("ClaudeAdapter fork: profiles, auto-compact, todo tools, lost sessions"
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("keeps a clean thread's shorter command list from the folder's other threads", () =>
+    Effect.gen(function* () {
+      let handed = 0;
+      const h = yield* makeClaudeHarness({
+        runtimePolicy: { cwd: "/code/yu/project", cleanContext: true },
+        onCommandsChanged: () =>
+          Effect.sync(() => {
+            handed += 1;
+          }),
+      });
+      yield* h.startTurn("/reload-skills");
+      yield* h.claude.emitAndWait({
+        type: "system",
+        subtype: "commands_changed",
+        commands: [],
+        uuid: "00000000-0000-4000-8000-000000000902",
+        session_id: NATIVE_SESSION,
+      } as SDKMessage);
+      assert.equal(handed, 0);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("marks a session Claude cannot find as lost so it is not resumed again", () =>
     Effect.gen(function* () {
       const h = yield* makeClaudeHarness();

@@ -330,8 +330,10 @@ function slashItems(input: {
   if (input.atPromptStart && input.provider) {
     const commands = getProviderSlashCommandsForSlashMenu(
       resolveProviderSlashCommandsForCwd(input.provider, input.cwd),
-      visibleSkills,
+      // Claude lists its skills as commands too, which a clean thread lacks as well.
+      resolveProviderSkillsForCwd(input.provider, input.cwd),
       input.provider.driver,
+      input.local.skillsProvider !== null,
     );
     for (const command of commands) {
       if (!foldSearchText(command.name).includes(query)) continue;

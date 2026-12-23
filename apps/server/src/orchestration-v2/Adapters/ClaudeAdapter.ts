@@ -13190,7 +13190,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (message.type === "system" && message.subtype === "commands_changed") {
             // The CLI pushes the full list after `/reload-skills`,
             // `/reload-plugins`, or skills it discovers mid-session.
-            if (adapterOptions.onCommandsChanged !== undefined) {
+            // A clean thread's list lacks the user's own commands, which the folder's others have.
+            if (
+              adapterOptions.onCommandsChanged !== undefined &&
+              liveQuery.runtimePolicy.cleanContext !== true
+            ) {
               yield* adapterOptions.onCommandsChanged({
                 cwd: sessionState.current.cwd,
                 commands: message.commands,

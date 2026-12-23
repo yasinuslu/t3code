@@ -380,10 +380,10 @@ export function useComposerCommandMenu({
   const setSelection = (next: ComposerEditorSelection) =>
     setLocalSelection({ ownerKey, start: next.start, end: next.end });
 
-  const skills =
-    selectedProviderStatus && !cleanContext
-      ? resolveProviderSkillsForCwd(selectedProviderStatus, projectCwd)
-      : [];
+  const providerSkills = selectedProviderStatus
+    ? resolveProviderSkillsForCwd(selectedProviderStatus, projectCwd)
+    : [];
+  const skills = cleanContext ? [] : providerSkills;
   const selectedProviderInstanceId = selectedProviderStatus?.instanceId;
   const refreshWorkspaceSnapshot = useAtomRefresh(
     environmentId && projectCwd && selectedProviderInstanceId
@@ -478,8 +478,10 @@ export function useComposerCommandMenu({
                 ...selectedProviderStatus,
                 slashCommands: getProviderSlashCommandsForSlashMenu(
                   resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
-                  visibleSkills,
+                  // Claude lists its skills as commands too, which a clean thread lacks as well.
+                  providerSkills,
                   selectedProviderStatus.driver,
+                  !cleanContext,
                 ),
               }
             : null,

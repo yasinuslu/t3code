@@ -357,6 +357,7 @@ import {
   providerSkillHasFile,
   providerSkillInstructions,
   resolveProviderSkillsForCwd,
+  getProviderSlashCommandsForSlashMenu,
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -1437,14 +1438,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         (multipleModelSelections === null ? providerSendBlockReason : null)));
   const isSendDisabled = sendDisabledReason !== null;
   const selectedProviderStatus = selectedProviderEntry?.snapshot ?? null;
-  // A clean thread's agent has none of them.
-  const selectedProviderSkills =
-    selectedProviderStatus && activeThread?.cleanContext !== true
-      ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
-      : NO_PROVIDER_SKILLS;
-  const selectedProviderSlashCommands = selectedProviderStatus
+  const providerSkills = selectedProviderStatus
+    ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
+    : NO_PROVIDER_SKILLS;
+  const providerSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
+  // A clean thread's agent has none of the skills, nor the commands Claude lists for them.
+  const cleanThread = activeThread?.cleanContext === true;
+  const selectedProviderSkills = cleanThread ? NO_PROVIDER_SKILLS : providerSkills;
+  const selectedProviderSlashCommands =
+    cleanThread && selectedProviderStatus
+      ? getProviderSlashCommandsForSlashMenu(
+          providerSlashCommands,
+          providerSkills,
+          selectedProviderStatus.driver,
+          false,
+        )
+      : providerSlashCommands;
   const { refresh: refreshWorkspaceSnapshotOnTyping, scanning: workspaceSkillsScanning } =
     useProviderWorkspaceSnapshotRefresh({
       environmentId,

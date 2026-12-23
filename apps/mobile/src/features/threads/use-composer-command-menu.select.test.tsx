@@ -149,6 +149,41 @@ it.each([":", "$", ":range", ":timeout"])(
   },
 );
 
+it.each([
+  { cleanContext: false, offered: ["skill:verify"] },
+  { cleanContext: true, offered: [] },
+])("offers a Claude skill and its command: $offered (clean: $cleanContext)", async (scenario) => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.mocked(serverEnvironment.providersValueAtom).mockReturnValue(Atom.make(null));
+  let menu: ReturnType<typeof useComposerCommandMenu> | undefined;
+  function Probe() {
+    menu = useComposerCommandMenu({
+      draftMessage: "/verify",
+      ownerKey: "draft",
+      environmentId: EnvironmentId.make("env"),
+      projectCwd: "/project",
+      cleanContext: scenario.cleanContext,
+      hasThread: true,
+      hasCompactableConversation: false,
+      selectedProviderStatus: {
+        instanceId: "claudeAgent",
+        driver: "claudeAgent",
+        slashCommands: [{ name: "verify" }],
+        skills: [{ name: "verify", path: "/skills/verify/SKILL.md", enabled: true }],
+      } as unknown as NonNullable<
+        Parameters<typeof useComposerCommandMenu>[0]["selectedProviderStatus"]
+      >,
+      onChangeDraftMessage: vi.fn(),
+      onOpenModelPicker: vi.fn(),
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<Probe />));
+  expect(menu?.items.map((item) => item.id)).toEqual(scenario.offered);
+  act(() => root.unmount());
+});
+
 const visibleThreadShellsAtom =
   environmentThreadShells.visibleThreadShellsAtom as unknown as Atom.Writable<
     ReadonlyArray<EnvironmentThreadShell>
