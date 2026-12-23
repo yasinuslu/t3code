@@ -40,6 +40,8 @@ export interface ProjectThreadStartTurnSpec {
   readonly startFromOrigin: boolean;
   /** Tracked repositories a new worktree takes, by path; absent leaves the choice to the server. */
   readonly worktreeRepositories?: ReadonlyArray<string>;
+  /** Starts without the user's instructions, memory, hooks, skills and plugins. */
+  readonly cleanContext?: boolean;
 }
 
 export function buildProjectThreadStartTurnInput(
@@ -76,6 +78,7 @@ export function buildProjectThreadStartTurnInput(
         branch: spec.branch,
         worktreePath: isWorktree ? null : spec.worktreePath,
         createdAt: spec.createdAt,
+        ...(spec.cleanContext ? { cleanContext: true } : {}),
       },
       ...(isWorktree
         ? {

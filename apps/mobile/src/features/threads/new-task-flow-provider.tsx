@@ -8,6 +8,10 @@ import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
 import type { MessageResolver } from "../../i18n/messages";
 import * as Dialog from "../../components/ui/Dialog";
+import {
+  cleanContextBlockReason,
+  offersCleanThreads,
+} from "@t3tools/client-runtime/contract-labels";
 import React, { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type {
@@ -182,6 +186,11 @@ type NewTaskFlowContextValue = {
   readonly availableBranches: ReadonlyArray<VcsRef>;
   readonly currentCheckoutBranchName: string | null;
   readonly runtimeMode: RuntimeMode;
+  readonly cleanContext: boolean;
+  /** Whether this environment offers clean threads at all. */
+  readonly offersCleanContext: boolean;
+  /** Why the picked model cannot start clean, or null when it can. */
+  readonly cleanContextBlockReason: string | null;
   readonly expandedProvider: string | null;
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
@@ -238,6 +247,7 @@ type NewTaskFlowContextValue = {
   readonly setSubmitting: (value: boolean) => void;
   readonly loadBranches: () => void;
   readonly setRuntimeMode: (value: RuntimeMode) => void;
+  readonly setCleanContext: (value: boolean) => void;
   readonly setSelectedModelOptions: (
     value: ReadonlyArray<ProviderOptionSelection> | undefined,
   ) => void;
@@ -536,6 +546,13 @@ export function NewTaskFlowProvider(
     selectedEnvironmentServerConfig?.providers.find(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
+  const offersCleanContext = offersCleanThreads(selectedEnvironmentServerConfig);
+  const cleanBlockReason = cleanContextBlockReason(
+    selectedEnvironmentServerConfig,
+    selectedEnvironmentServerConfig?.providers ?? [],
+    selectedModel ? [selectedModel.instanceId] : [],
+    messages,
+  );
   const setSelectedModelKey = (
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
@@ -818,6 +835,13 @@ export function NewTaskFlowProvider(
     refreshBranches();
   };
 
+  const cleanContext = selectedProjectDraft.cleanContext === true;
+  const setCleanContext = (value: boolean) => {
+    if (selectedProjectDraftKey) {
+      updateComposerDraftSettings(selectedProjectDraftKey, { cleanContext: value || undefined });
+    }
+  };
+
   const setRuntimeMode = (value: RuntimeMode) => {
     if (selectedProjectDraftKey) {
       updateComposerDraftSettings(selectedProjectDraftKey, { runtimeMode: value });
@@ -901,6 +925,7 @@ export function NewTaskFlowProvider(
           ? { startFromOrigin: true }
           : {}),
         ...(mode === "worktree" ? worktreeCreation(workspaceSelection.repositories) : {}),
+        ...(draft.cleanContext ? { cleanContext: true } : {}),
       },
       createdAt: metadata.createdAt,
     };
@@ -1022,6 +1047,9 @@ export function NewTaskFlowProvider(
     availableBranches,
     currentCheckoutBranchName,
     runtimeMode,
+    cleanContext,
+    offersCleanContext,
+    cleanContextBlockReason: cleanBlockReason,
     expandedProvider,
     environments,
     selectedProject,
@@ -1062,6 +1090,7 @@ export function NewTaskFlowProvider(
     },
     loadBranches,
     setRuntimeMode,
+    setCleanContext,
     setSelectedModelOptions,
     setExpandedProvider: (value: string | null) => updateFlow({ expandedProvider: value }),
   } satisfies NewTaskFlowContextValue;

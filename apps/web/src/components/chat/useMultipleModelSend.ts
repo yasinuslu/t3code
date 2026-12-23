@@ -165,6 +165,9 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         draftId ? useComposerDraftStore.getState().getDraftSession(draftId)?.group : undefined,
         environmentId,
       );
+      const cleanContext =
+        draftId !== null &&
+        useComposerDraftStore.getState().getDraftSession(draftId)?.cleanContext === true;
       const starts = Promise.all(
         targets.map(async (target) => {
           const started = await startFanoutThread({
@@ -207,6 +210,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       worktreePath: null,
                       createdAt: createdAt,
                       ...(group ? { group } : {}),
+                      ...(cleanContext ? { cleanContext: true } : {}),
                     },
                     prepareWorktree: {
                       projectCwd: project.workspaceRoot,

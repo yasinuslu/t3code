@@ -154,6 +154,7 @@ const make = Effect.gen(function* () {
             modelSelection: input.modelSelection,
             runtimeMode: input.runtimeMode,
             interactionMode: input.interactionMode,
+            ...(input.cleanContext === true ? { cleanContext: true } : {}),
             branch: workspace === undefined ? (input.branch ?? null) : workspace.branch,
             worktreePath:
               workspace === undefined ? (input.worktreePath ?? null) : workspace.worktreePath,

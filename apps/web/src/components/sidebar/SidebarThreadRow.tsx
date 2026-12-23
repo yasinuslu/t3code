@@ -55,6 +55,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  LeafIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -1560,6 +1561,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     )
   ) : null;
 
+  const cleanIcon = thread.cleanContext ? (
+    <LeafIcon
+      aria-label={gt`Clean thread`}
+      role="img"
+      className="size-3 shrink-0 text-success-foreground"
+    />
+  ) : null;
+
   const hostPressureIcon = (
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
@@ -2028,6 +2037,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleLineItems
             ) : null}
             {pinIndicator}
+            {cleanIcon}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
@@ -2255,6 +2265,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
               {pinIndicator}
+              {cleanIcon}
               {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>

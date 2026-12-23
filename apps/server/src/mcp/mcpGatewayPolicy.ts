@@ -3,7 +3,7 @@ import type { ServerSettings, ThreadToolOverrides, ProjectId } from "@t3tools/co
 import type { StdioServer } from "./StdioMcp.ts";
 import type { McpGatewayUpstream } from "./McpGateway.ts";
 import { REFERENCE } from "./mcpEnvironmentReferences.ts";
-import { resolveAgentTools } from "./resolveAgentTools.ts";
+import { resolveThreadAgentTools } from "./resolveAgentTools.ts";
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -109,11 +109,12 @@ export const gatewayStillAllows = (
   thread: {
     readonly projectId: ProjectId | null;
     readonly toolOverrides?: ThreadToolOverrides | undefined;
+    readonly cleanContext?: boolean | undefined;
   } | null,
   upstream: McpGatewayUpstream | StdioServer,
 ): boolean => {
   if (!settings.mcpGatewayEnabled || thread === null) return false;
-  const tools = resolveAgentTools(settings, thread.projectId, thread.toolOverrides);
+  const tools = resolveThreadAgentTools(settings, thread);
   if ("fromClaude" in upstream && upstream.fromClaude)
     return !tools.disabledAgentMcpServers?.includes(upstream.name);
   const server = tools.servers.find((candidate) => candidate.name === upstream.name);
@@ -135,7 +136,7 @@ export const gatewayCandidate = (
   name: string,
 ): McpGatewayUpstream | undefined => {
   if (!settings.mcpGatewayEnabled || thread === null) return undefined;
-  const server = resolveAgentTools(settings, thread.projectId, thread.toolOverrides).servers.find(
+  const server = resolveThreadAgentTools(settings, thread).servers.find(
     (candidate) => candidate.name === name,
   );
   return server?.transport.type === "http"

@@ -83,6 +83,8 @@ const QueuedNewChat = Schema.Struct({
   pullRequestReference: Schema.optional(Schema.String),
   /** Context chips the first message carries, such as the pull request it is about. */
   context: Schema.optional(OrchestrationMessageContext),
+  /** Starts without the user's instructions, memory, hooks, skills and plugins. */
+  cleanContext: Schema.optional(Schema.Boolean),
   createdAt: Schema.String,
   /** Why the server refused it; it then waits for Retry or Delete. */
   failure: Schema.optional(Schema.String),
@@ -187,6 +189,7 @@ export function withLaunchingThreads(
               branch: chat.branch,
               workspaceMode: chat.workspaceMode,
               worktreePath: null,
+              ...(chat.cleanContext ? { cleanContext: true } : {}),
             },
           },
           chat.title,
@@ -395,6 +398,7 @@ async function deliver(chat: QueuedNewChat) {
               branch: workspace.branch,
               worktreePath: workspace.worktreePath,
               createdAt: chat.createdAt,
+              ...(chat.cleanContext ? { cleanContext: true } : {}),
             },
             ...(isWorktree
               ? {

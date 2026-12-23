@@ -496,6 +496,7 @@ const PersistedDraftThreadState = Schema.Struct({
   envMode: DraftThreadEnvModeSchema,
   startFromOrigin: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sandbox: Schema.optionalKey(Schema.Boolean),
+  cleanContext: Schema.optionalKey(Schema.Boolean),
   workspaceExplicit: Schema.optionalKey(Schema.Boolean),
   checkoutPullRequest: Schema.optionalKey(
     Schema.Struct({ url: Schema.String, branch: Schema.String }),
@@ -613,6 +614,8 @@ export interface DraftSessionState {
   startFromOrigin: boolean;
   /** Run the thread in a sandbox of its folder. Independent of `envMode`. */
   sandbox?: boolean;
+  /** Start the thread without the user's instructions, memory, hooks, skills and plugins. */
+  cleanContext?: boolean;
   /** The user chose the workspace; without it a draft moving machine takes the new project's default. */
   workspaceExplicit?: true;
   /** Linked to the thread when the draft is sent on this branch. */
@@ -701,6 +704,7 @@ interface ComposerDraftStoreState {
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
       sandbox?: boolean;
+      cleanContext?: boolean;
       workspaceExplicit?: boolean;
       runtimeMode?: RuntimeMode;
       interactionMode?: ProviderInteractionMode;
@@ -723,6 +727,7 @@ interface ComposerDraftStoreState {
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
       sandbox?: boolean;
+      cleanContext?: boolean;
       workspaceExplicit?: boolean;
       runtimeMode?: RuntimeMode;
       interactionMode?: ProviderInteractionMode;
@@ -742,6 +747,7 @@ interface ComposerDraftStoreState {
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
       sandbox?: boolean;
+      cleanContext?: boolean;
       workspaceExplicit?: boolean;
       runtimeMode?: RuntimeMode;
       interactionMode?: ProviderInteractionMode;
@@ -1879,6 +1885,7 @@ function createDraftThreadState(
     envMode?: DraftThreadEnvMode;
     startFromOrigin?: boolean;
     sandbox?: boolean;
+    cleanContext?: boolean;
     workspaceExplicit?: boolean;
     runtimeMode?: RuntimeMode;
     interactionMode?: ProviderInteractionMode;
@@ -1910,6 +1917,7 @@ function createDraftThreadState(
       ? (existingThread?.startFromOrigin ?? false)
       : options.startFromOrigin;
   const nextSandbox = options?.sandbox ?? existingThread?.sandbox ?? false;
+  const cleanContext = options?.cleanContext ?? existingThread?.cleanContext ?? false;
   const environmentSelection =
     options?.environmentSelection ?? existingThread?.environmentSelection;
   const accountSelection = options?.accountSelection ?? existingThread?.accountSelection;
@@ -1945,6 +1953,7 @@ function createDraftThreadState(
       options?.envMode ?? (nextWorktreePath ? "worktree" : (existingThread?.envMode ?? "local")),
     startFromOrigin: nextStartFromOrigin,
     ...(nextSandbox ? { sandbox: true } : {}),
+    ...(cleanContext ? { cleanContext: true } : {}),
     ...((options?.workspaceExplicit ?? existingThread?.workspaceExplicit)
       ? { workspaceExplicit: true as const }
       : {}),
@@ -2015,6 +2024,7 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     left.envMode === right.envMode &&
     left.startFromOrigin === right.startFromOrigin &&
     (left.sandbox ?? false) === (right.sandbox ?? false) &&
+    (left.cleanContext ?? false) === (right.cleanContext ?? false) &&
     left.workspaceExplicit === right.workspaceExplicit &&
     checkoutPullRequestsEqual(left.checkoutPullRequest, right.checkoutPullRequest) &&
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
@@ -2195,6 +2205,7 @@ function normalizePersistedDraftThreads(
         envMode: normalizeDraftThreadEnvMode(candidateDraftThread.envMode, normalizedWorktreePath),
         startFromOrigin,
         ...(candidateDraftThread.sandbox === true ? { sandbox: true } : {}),
+        ...(candidateDraftThread.cleanContext === true ? { cleanContext: true } : {}),
         ...(candidateDraftThread.workspaceExplicit === true ? { workspaceExplicit: true } : {}),
         ...(candidateDraftThread.environmentSelection === "manual" ||
         candidateDraftThread.environmentSelection === "auto"
@@ -3069,6 +3080,7 @@ function toHydratedDraftThreadState(
     envMode: persistedDraftThread.envMode,
     startFromOrigin: persistedDraftThread.startFromOrigin,
     ...(persistedDraftThread.sandbox === true ? { sandbox: true } : {}),
+    ...(persistedDraftThread.cleanContext === true ? { cleanContext: true } : {}),
     ...(persistedDraftThread.workspaceExplicit ? { workspaceExplicit: true } : {}),
     ...(persistedDraftThread.environmentSelection
       ? { environmentSelection: persistedDraftThread.environmentSelection }
@@ -3348,6 +3360,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 ? existing.startFromOrigin
                 : options.startFromOrigin;
             const nextSandbox = options.sandbox ?? existing.sandbox ?? false;
+            const cleanContext = options.cleanContext ?? existing.cleanContext ?? false;
             const environmentSelection =
               options.environmentSelection ??
               (options.branch != null || options.worktreePath != null
@@ -3390,6 +3403,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 options.envMode ?? (nextWorktreePath ? "worktree" : (existing.envMode ?? "local")),
               startFromOrigin: nextStartFromOrigin,
               ...(nextSandbox ? { sandbox: true } : {}),
+              ...(cleanContext ? { cleanContext: true } : {}),
               ...((options.workspaceExplicit ?? existing.workspaceExplicit)
                 ? { workspaceExplicit: true as const }
                 : {}),
@@ -3413,6 +3427,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               nextDraftThread.envMode === existing.envMode &&
               nextDraftThread.startFromOrigin === existing.startFromOrigin &&
               (nextDraftThread.sandbox ?? false) === (existing.sandbox ?? false) &&
+              (nextDraftThread.cleanContext ?? false) === (existing.cleanContext ?? false) &&
               nextDraftThread.workspaceExplicit === existing.workspaceExplicit &&
               checkoutPullRequestsEqual(
                 nextDraftThread.checkoutPullRequest,

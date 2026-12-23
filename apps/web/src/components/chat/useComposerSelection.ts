@@ -1,5 +1,6 @@
+import { cleanContextBlockReason } from "@t3tools/client-runtime/contract-labels";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { UnifiedSettings } from "@t3tools/contracts";
+import type { ServerConfig, UnifiedSettings } from "@t3tools/contracts";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";
 import type { Dispatch } from "react";
@@ -46,6 +47,7 @@ interface ComposerSelectionInput {
     readonly settings: { readonly newWorktreesStartFromOrigin: boolean };
   };
   readonly settings: UnifiedSettings;
+  readonly serverConfig: Pick<ServerConfig, "environment"> | null;
   readonly providerStatuses: ReadonlyArray<ServerProvider>;
   readonly lockedProvider: ReturnType<typeof deriveLockedProvider>;
   readonly supportsProviderSwitchingViaHandoff: boolean;
@@ -76,6 +78,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     activeRuntime,
     activeProjectSettings,
     settings,
+    serverConfig,
     providerStatuses,
     lockedProvider,
     supportsProviderSwitchingViaHandoff,
@@ -132,6 +135,10 @@ export function useComposerSelection(input: ComposerSelectionInput) {
         }
       : null,
     messages,
+    (instanceId) =>
+      activeThread?.cleanContext === true
+        ? cleanContextBlockReason(serverConfig, providerStatuses, [instanceId], messages)
+        : null,
   );
 
   const onProviderModelSelect = (

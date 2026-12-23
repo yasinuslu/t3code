@@ -699,19 +699,30 @@ function ThreadRouteHeader(
     readonly statusAccent: boolean;
     readonly environmentLabel: string | null;
     readonly originLabel: string | null;
+    readonly clean: boolean;
   },
 ) {
   const m = useMessages();
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { project, statusLabel, statusAccent, environmentLabel, originLabel, ...headerProps } =
-    props;
+  const {
+    project,
+    statusLabel,
+    statusAccent,
+    environmentLabel,
+    originLabel,
+    clean,
+    ...headerProps
+  } = props;
   const projectTitle = project
     ? (scratchProjectDefaultLabel(project, m) ??
       resolveProjectDisplayTitle(project, projects, projectGroupingSettings))
     : null;
   const subtitle =
-    statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
+    statusLabel ??
+    [clean ? m(msg("Clean")) : null, projectTitle, environmentLabel, originLabel]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <ThreadHeader
       {...headerProps}
@@ -1636,6 +1647,7 @@ function ThreadRouteContent(
               statusAccent={syncingMessages}
               environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
               originLabel={headerOriginLabel}
+              clean={selectedThread.cleanContext === true}
               gitControls={threadGitControlProps}
               activityMenu={activityMenu}
               hasThreadCwd={selectedThreadCwd !== null}

@@ -115,6 +115,8 @@ export function createNewThreadHandler(router: AnyRouter) {
       replace?: boolean;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
+      /** Starts the thread clean. An ordinary call clears it from the draft it reopens. */
+      cleanContext?: boolean;
       /**
        * Opens the project's draft for this thread group, which joins the group when sent. It is
        * never the project's ordinary draft, and an ordinary call never opens or changes it.
@@ -353,6 +355,9 @@ export function createNewThreadHandler(router: AnyRouter) {
             ...workspaceContext,
             ...(!isDraftAlreadyOpen ? { runtimeMode: defaultRuntimeMode } : {}),
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
+            ...(!isDraftAlreadyOpen || options?.cleanContext !== undefined
+              ? { cleanContext: options?.cleanContext ?? false }
+              : {}),
             // Also takes the group's current name.
             ...(group ? { group } : {}),
           },
@@ -401,6 +406,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         createdAt: latestActiveDraftThread.createdAt,
         runtimeMode: latestActiveDraftThread.runtimeMode,
         interactionMode: latestActiveDraftThread.interactionMode,
+        ...(options?.cleanContext !== undefined ? { cleanContext: options.cleanContext } : {}),
         ...pickExplicitWorkspaceOptions(options),
       });
       seedPrompt(currentRouteTarget.draftId);
@@ -428,6 +434,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           : {}),
         runtimeMode: defaultRuntimeMode,
         ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
+        ...(options?.cleanContext ? { cleanContext: true } : {}),
         ...(group ? { group } : {}),
       });
       applyStickyState(draftId);

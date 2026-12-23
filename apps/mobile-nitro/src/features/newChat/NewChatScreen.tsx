@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { offersCleanThreads } from "@t3tools/client-runtime/contract-labels";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -42,6 +43,7 @@ import {
   sendNewChat,
   startNewChat,
   updateNewChat,
+  newChatCleanBlockReasonAtom,
 } from "../../state/newChat.ts";
 import { projectCloneAtom } from "../../state/projectClones.ts";
 import { projectEnvironment } from "../../state/projects.ts";
@@ -79,9 +81,12 @@ function InlineControl(props: {
   readonly onPress?: () => void;
   readonly chevron?: boolean;
   readonly suffix?: React.ReactNode;
+  readonly tone?: "on" | "warning";
 }) {
   const theme = useTheme();
   const enabled = props.onPress !== undefined;
+  const toneColor =
+    props.tone === undefined ? undefined : props.tone === "on" ? theme.foreground : theme.danger;
   return (
     <Pressable
       onPress={() => props.onPress?.()}
@@ -97,14 +102,14 @@ function InlineControl(props: {
       style={{ opacity: enabled ? 1 : 0.45 }}
     >
       {typeof props.icon === "string" ? (
-        <Icon name={props.icon} size={16} color={theme.iconMuted} />
+        <Icon name={props.icon} size={16} color={toneColor ?? theme.iconMuted} />
       ) : (
         props.icon
       )}
       <Text
         fontSize={14}
         fontWeight="medium"
-        color={theme.muted}
+        color={toneColor ?? theme.muted}
         numberOfLines={1}
         iosRenderer="label"
         ellipsizeMode="tail"
@@ -165,6 +170,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     };
   }, [navigation]);
   const context = useNewChatContext(draft);
+  const cleanBlockReason = useAtomValue(newChatCleanBlockReasonAtom);
   const {
     target,
     environmentId,
@@ -454,6 +460,25 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       />
     </View>
   );
+  const clean = draft.cleanContext === true;
+  const offersClean = offersCleanThreads(context.config);
+  const cleanControl =
+    offersClean || clean ? (
+      <InlineControl
+        icon={clean ? "leaf.fill" : "leaf"}
+        label={clean ? m(msg("Clean")) : m(msg("Start clean"))}
+        {...(clean
+          ? { tone: cleanBlockReason === null ? ("on" as const) : ("warning" as const) }
+          : {})}
+        onPress={() => {
+          if (!clean && cleanBlockReason !== null) {
+            alert(m(msg("This thread can't start clean")), cleanBlockReason);
+            return;
+          }
+          updateNewChat({ cleanContext: !clean });
+        }}
+      />
+    ) : null;
   const workspaceControls = (
     <View layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2 }}>
       <InlineControl
@@ -496,6 +521,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           chevron
         />
       )}
+      {cleanControl}
     </View>
   );
   const accessory =
@@ -503,7 +529,11 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       // The composer stacks this 6pt above the bar; apps/mobile leaves 4.
       <View layout={{ paddingLeft: 7, paddingRight: 7, marginBottom: -2 }}>
         {editing ? contextControls : null}
-        {isScratchDraft ? null : workspaceControls}
+        {isScratchDraft ? (
+          <View layout={{ flexDirection: "row" }}>{cleanControl}</View>
+        ) : (
+          workspaceControls
+        )}
       </View>
     );
   const headingText = { fontSize: 24, fontWeight: "medium", color: theme.foreground } as const;

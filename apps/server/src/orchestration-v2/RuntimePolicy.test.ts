@@ -76,6 +76,7 @@ function makeThread(input: {
 
 const grokInstanceId = ProviderInstanceId.make("grok");
 const antigravityInstanceId = ProviderInstanceId.make("antigravity");
+const claudeInstanceId = ProviderInstanceId.make("claude");
 const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArray<RuntimeMode>>([
   [grokInstanceId, ["approval-required", "auto", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
@@ -85,6 +86,7 @@ const providerInstanceFor = (instanceId: ProviderInstanceId) =>
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
+        supportsCleanContext: instanceId === claudeInstanceId,
       } as ServerProvider),
     },
   }) as ProviderInstance;
@@ -297,6 +299,23 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
       assert.equal(yield* modeFor(grokInstanceId, "auto"), "auto");
       assert.equal(yield* modeFor(grokInstanceId, "full-access"), "full-access");
       assert.equal(yield* modeFor(providerInstanceId, "auto-accept-edits"), "auto-accept-edits");
+    }),
+  );
+
+  it.effect("never runs a clean thread on a provider that would load the user's setup", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const thread = {
+        ...makeThread({ now: yield* DateTime.now, worktreePath: null }),
+        cleanContext: true,
+      };
+      const clean = yield* policy.resolve({
+        thread,
+        modelSelection: { instanceId: claudeInstanceId, model: "test-model" },
+      });
+      assert.isTrue(clean.cleanContext);
+      const refused = yield* policy.resolve({ thread, modelSelection }).pipe(Effect.flip);
+      assert.isTrue(RuntimePolicy.isCleanContextUnsupportedError(refused));
     }),
   );
 });

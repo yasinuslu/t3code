@@ -1,5 +1,8 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
+import {
+  cleanContextBlockReason,
+  managedRuntimeModeDenial,
+} from "@t3tools/client-runtime/contract-labels";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import {
   CommandId,
@@ -69,6 +72,8 @@ export type NewChatDraft = {
   readonly repositories: ReadonlyArray<string> | null;
   /** A pull request the thread starts from, in its own worktree at the PR's head. */
   readonly pullRequestReference?: string;
+  /** Starts without the user's instructions, memory, hooks, skills and plugins. */
+  readonly cleanContext?: boolean;
 };
 
 const freshDraft = (previous?: NewChatDraft): NewChatDraft => ({
@@ -306,6 +311,26 @@ export function defaultNewThreadModel(
   }).selection;
 }
 
+/** Why the open draft's model cannot start clean, or null when it can. */
+export const newChatCleanBlockReasonAtom = Atom.make((get) => {
+  const draft = get(newChatDraftAtom);
+  if (draft === null || draft.environmentId === null || draft.projectId === null) return null;
+  const { environmentId, projectId, threadId } = draft;
+  const config = get(serverEnvironment.configValueAtom(environmentId));
+  const model =
+    get(composerSettingsAtom({ environmentId, threadId })).modelSelection ??
+    defaultNewThreadModel(
+      config,
+      get(environmentProjects.projectAtom({ environmentId, projectId })),
+    );
+  return cleanContextBlockReason(
+    config,
+    config?.providers ?? [],
+    model === null ? [] : [model.instanceId],
+    mNow,
+  );
+});
+
 export function defaultNewThreadRuntimeMode(
   config: ServerConfig | null,
   project: EnvironmentProject | null,
@@ -359,6 +384,15 @@ export async function startNewChat(input: {
   if (modelSelection === null) {
     return { failure: mNow(msg("No model is available on this environment.")) };
   }
+  if (draft.cleanContext) {
+    const blocked = cleanContextBlockReason(
+      config,
+      config?.providers ?? [],
+      [modelSelection.instanceId],
+      mNow,
+    );
+    if (blocked !== null) return { failure: blocked };
+  }
   const runtimeMode =
     settings.runtimeMode !== undefined &&
     managedRuntimeModeDenial(config?.managedPolicy, settings.runtimeMode) === undefined
@@ -406,6 +440,7 @@ export async function startNewChat(input: {
     ...(workspaceMode === "worktree" && draft.repositories !== null
       ? { repositories: draft.repositories }
       : {}),
+    ...(draft.cleanContext ? { cleanContext: true } : {}),
     createdAt: new Date().toISOString(),
   }).catch((error: unknown) => {
     chips.restore();

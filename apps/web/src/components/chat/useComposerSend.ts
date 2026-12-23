@@ -171,6 +171,7 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { cleanContextBlockReason } from "@t3tools/client-runtime/contract-labels";
 import type { ServerProvider, UnifiedSettings } from "@t3tools/contracts";
 import { accountBalanceForLaunch } from "./accountBalance.logic";
 import { forkFeatureNow } from "../../forkFeatures";
@@ -867,6 +868,21 @@ export function useComposerSend(input: ComposerSendInput) {
             isGitRepo,
             branch: activeThreadBranch,
           });
+    const cleanBlock =
+      isLocalDraftThread && activeThread.cleanContext === true
+        ? cleanContextBlockReason(
+            readEnvironmentPresentation(activeThread.environmentId)?.serverConfig,
+            providerStatuses,
+            (multipleModelSelections ?? [sendCtx.selectedModelSelection]).map(
+              (selection) => selection.instanceId,
+            ),
+            m,
+          )
+        : null;
+    if (cleanBlock !== null) {
+      setThreadError(activeThread.id, cleanBlock);
+      return;
+    }
     if (multipleModelBlock === "server-outdated") {
       setThreadError(
         activeThread.id,
@@ -1703,6 +1719,7 @@ export function useComposerSend(input: ComposerSendInput) {
                       worktreePath: activeThread.worktreePath,
                       createdAt: activeThread.createdAt,
                       ...(sendGroup ? { group: sendGroup } : {}),
+                      ...(activeThread.cleanContext ? { cleanContext: true } : {}),
                     },
                   }
                 : {

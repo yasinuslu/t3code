@@ -1,4 +1,5 @@
 import {
+  cleanContextUnsupportedMessage,
   type ModelSelection,
   OrchestratorMcpFailure,
   type OrchestratorMcpDelegateTaskInput,
@@ -89,6 +90,27 @@ export function resolveInteractionMode(
         }),
       )
     : Effect.succeed(resolved);
+}
+
+/**
+ * Whether a thread an agent starts is clean. Left out, it follows its caller where the provider
+ * can start clean; asked for by name, a provider that can't is refused.
+ */
+export function resolveCleanContext(input: {
+  readonly requested: boolean | undefined;
+  readonly inherited: boolean | undefined;
+  readonly supported: boolean;
+  readonly providerName: string;
+}): Effect.Effect<boolean, OrchestratorMcpFailure> {
+  if (input.requested === true && !input.supported) {
+    return Effect.fail(
+      new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: `${cleanContextUnsupportedMessage(input.providerName)} Pick a provider with cleanContext in orchestrator_capabilities, or omit cleanContext.`,
+      }),
+    );
+  }
+  return Effect.succeed(input.requested ?? (input.inherited === true && input.supported));
 }
 
 /** True for the option that sets an agent's own session mode. */

@@ -2925,6 +2925,8 @@ export function makeClaudeQueryOptions(input: {
   readonly workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
+  /** Safe mode: no CLAUDE.md, memory, hooks, skills or plugins. SDK hooks and MCP servers stay. */
+  readonly cleanContext?: boolean;
   readonly promptSuggestions?: boolean;
   readonly sdkSettings?: string | ClaudeSdkSettings;
   readonly environment?: NodeJS.ProcessEnv;
@@ -2971,13 +2973,20 @@ export function makeClaudeQueryOptions(input: {
   } = input.settings === undefined
     ? {}
     : parseCliArgs(input.settings.launchArgs, claudeLaunchArgParseOptions).flags;
+  const cleanContext = input.cleanContext === true;
+  if (cleanContext) {
+    // Launch arguments that load the user's own setup would reach past safe mode.
+    for (const flag of ["agent", "agents", "mcp-config", "plugin-url"]) delete extraArgs[flag];
+    extraArgs["safe-mode"] = null;
+  }
   // Claude Code overwrites its CLI append text with the SDK's initialize
   // appendSystemPrompt, so launch-argument text has to travel in that value.
   // The CLI puts file text before inline text and trims one trailing newline.
-  const launchAppendSystemPrompt = [
-    input.appendSystemPromptFileText?.replace(/\r?\n$/, ""),
-    launchArgAppendSystemPrompt,
-  ].filter((text): text is string => typeof text === "string" && text.length > 0);
+  const launchAppendSystemPrompt = (
+    cleanContext
+      ? []
+      : [input.appendSystemPromptFileText?.replace(/\r?\n$/, ""), launchArgAppendSystemPrompt]
+  ).filter((text): text is string => typeof text === "string" && text.length > 0);
   const requestThinkingSummaries =
     compiledSelection.settings.alwaysThinkingEnabled !== false &&
     extraArgs["thinking-display"] !== "omitted";
@@ -2985,9 +2994,11 @@ export function makeClaudeQueryOptions(input: {
     extraArgs["thinking-display"] = "summarized";
   }
   const pluginDirectories =
-    input.settings === undefined ? [] : claudeLaunchArgPluginDirectories(input.settings.launchArgs);
+    input.settings === undefined || cleanContext
+      ? []
+      : claudeLaunchArgPluginDirectories(input.settings.launchArgs);
   // A bare --plugin-dir still reaches Claude, which reports the missing path.
-  if (launchArgPluginDir === null) extraArgs["plugin-dir"] = null;
+  if (launchArgPluginDir === null && !cleanContext) extraArgs["plugin-dir"] = null;
   const threadIdentity: ClaudeAgentSdkThreadIdentity = input.resume
     ? { resume: input.nativeThreadId }
     : { sessionId: input.nativeThreadId };
@@ -16501,6 +16512,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               : { workspace: turnInput.runtimePolicy.workspace }),
             attachmentsDir,
             settings: adapterOptions.settings,
+            cleanContext: turnInput.runtimePolicy.cleanContext === true,
             promptSuggestions,
             ...(sdkSettings === undefined ? {} : { sdkSettings }),
             // Tools the agent runs (e.g. `nep t3 ship`) can address the thread that ran them.

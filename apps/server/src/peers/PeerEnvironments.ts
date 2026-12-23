@@ -1,11 +1,6 @@
 /**
  * Other T3 servers ("peers") this server can reach on the user's behalf.
- *
- * A peer is provisioned once with `t3 peer add`: its HTTP base URL and a
- * bearer token issued on that peer (`t3 auth session issue`). Both live in the
- * server's secret store. Every operation opens one authenticated WebSocket RPC
- * connection, does its calls and closes it, so an offline peer costs nothing
- * until it is asked for.
+ * Each call opens and closes its own connection, so an offline peer costs nothing until asked for.
  */
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import {
@@ -156,13 +151,11 @@ export interface PeerLaunchInput {
   readonly modelSelection?: ModelSelection | undefined;
   readonly runtimeMode?: RuntimeMode | undefined;
   readonly interactionMode?: ProviderInteractionMode | undefined;
+  readonly cleanContext?: boolean | undefined;
   readonly workspace?: "root" | "worktree" | undefined;
   readonly branch?: string | undefined;
   readonly baseRef?: string | undefined;
 }
-
-// ---------------------------------------------------------------------------
-// Pure helpers
 
 /** The peer's HTTP base URL without a trailing slash, or null when it is not http(s). */
 export function normalizePeerUrl(raw: string): string | null {
@@ -274,9 +267,6 @@ const describeCause = (cause: unknown): string => {
   }
   return String(cause);
 };
-
-// ---------------------------------------------------------------------------
-// Service
 
 export class PeerEnvironments extends Context.Service<
   PeerEnvironments,
@@ -557,6 +547,12 @@ const make = Effect.gen(function* () {
         });
       }
       const descriptor = yield* fetchDescriptor(peer);
+      if (input.cleanContext === true && descriptor.capabilities.cleanThreads !== true) {
+        return yield* new PeerRequestError({
+          peer: name,
+          detail: "Its T3 Code version cannot start clean threads.",
+        });
+      }
       const commandId = CommandId.make(yield* newId);
       const threadId = ThreadId.make(yield* newId);
       const launched = yield* withClient(peer, (client) =>
@@ -587,6 +583,7 @@ const make = Effect.gen(function* () {
             modelSelection,
             runtimeMode: input.runtimeMode ?? "full-access",
             interactionMode: input.interactionMode ?? "default",
+            ...(input.cleanContext === true ? { cleanContext: true } : {}),
             workspaceStrategy,
             initialMessage: { text: input.text, attachments: [] },
           }).pipe(Effect.mapError(rpcFailure(peer, "Launching the thread")));

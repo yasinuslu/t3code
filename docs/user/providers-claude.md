@@ -46,6 +46,10 @@ Open a code profile under its Claude instance in **Settings → Providers**, tur
   - **Never**: Disables idle compaction prompts.
   - **Scheduled tasks**: A task that continues the same thread sends `/compact` right after its run when its next run comes after the cache expires. **Never** turns this off.
 
+## Clean threads
+
+A [clean thread](./thread-sidebar.md) starts Claude Code with `--safe-mode` on every turn and resume, and ignores launch arguments that add instructions, agents, plugins, or MCP servers. Claude Code's built-in skills, the instance's environment variables, and its sign-in still apply. Needs a Claude Code version with `--safe-mode`.
+
 ## Steering, usage limits, and tasks
 
 - **Steering**: When you steer, T3 immediately asks Claude to move eligible shell commands and subagents to the background. Claude can then read your message while the work continues. Other tools may need to finish first. If Claude exits or drops the message, T3 queues it for the next turn.

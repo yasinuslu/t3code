@@ -134,6 +134,12 @@ const PeerThreadLaunchTool = Tool.make("t3_peer_thread_launch", {
     modelSelection: Schema.optional(OrchestratorMcpModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
     interactionMode: Schema.optional(ProviderInteractionMode),
+    cleanContext: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "true: clean thread, its agent starts without the user's CLAUDE.md, memory, hooks, skills and plugins.",
+      }),
+    ),
     workspace: Schema.optional(Schema.Literals(["root", "worktree"])),
     branch: Schema.optional(Schema.String),
     baseRef: Schema.optional(Schema.String),

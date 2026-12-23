@@ -4,17 +4,22 @@
  */
 import {
   type BrowserImportFailureReason,
+  isProviderCleanContextCapable,
   isRuntimeModeAbove,
   managedCapabilityDenial as contractsManagedCapabilityDenial,
   managedUpdatesDenial as contractsManagedUpdatesDenial,
   type ManagedPolicySummary,
   type ProjectCloneSnapshot,
   type ProjectCloneStage,
+  type ProviderInstanceId,
   type ProviderRuntimeModeLimit,
   RUN_STOPPED_BY_PROVIDER_REASON,
   RUN_STOPPED_BY_USER_REASON,
   type RuntimeMode,
+  type ServerConfig,
+  type ServerProvider,
   type WorktreeSetupStageId,
+  isForkFeatureOn,
   worktreeSetupStageLabel as contractsWorktreeSetupStageLabel,
 } from "@t3tools/contracts";
 import type { IdleCompactionMode } from "@t3tools/contracts/settings";
@@ -124,6 +129,40 @@ export function managedRuntimeModeDenial(
   return summary !== undefined && ceiling !== undefined && isRuntimeModeAbove(mode, ceiling)
     ? managedRuntimeModeCeilingMessage(summary.organization, ceiling, resolve)
     : undefined;
+}
+
+/** Whether this environment offers clean threads: its server knows them and the user has them on. */
+export function offersCleanThreads(
+  config: Pick<ServerConfig, "environment" | "settings"> | null | undefined,
+): boolean {
+  return (
+    config?.environment.capabilities.cleanThreads === true &&
+    isForkFeatureOn(config.settings, "cleanThreads")
+  );
+}
+
+/** Why a clean thread cannot start on these provider instances, or null when it can. */
+export function cleanContextBlockReason(
+  config: Pick<ServerConfig, "environment"> | null | undefined,
+  providers: ReadonlyArray<
+    Pick<ServerProvider, "instanceId" | "driver" | "displayName" | "supportsCleanContext">
+  >,
+  instanceIds: ReadonlyArray<ProviderInstanceId>,
+  resolve: M = mSource,
+): string | null {
+  if (config == null) return null;
+  if (config.environment.capabilities.cleanThreads !== true) {
+    return resolve(msg("Update this server to start clean threads."));
+  }
+  const unsupported = providers.find(
+    (provider) =>
+      instanceIds.includes(provider.instanceId) && !isProviderCleanContextCapable(provider),
+  );
+  if (unsupported === undefined) return null;
+  const provider = unsupported.displayName ?? unsupported.driver;
+  return resolve(
+    msg`T3 Code can't start ${{ provider }} clean yet. It would still load your instructions, memory and skills.`,
+  );
 }
 
 /** Why a provider cannot run `mode` in the current folder, or undefined when it can. */

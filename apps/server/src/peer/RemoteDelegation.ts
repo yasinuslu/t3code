@@ -382,6 +382,7 @@ const make = Effect.gen(function* () {
           modelSelection: { instanceId, model, ...(options === undefined ? {} : { options }) },
           ...(runtimeMode === undefined ? {} : { runtimeMode }),
           ...(interactionMode === undefined ? {} : { interactionMode }),
+          ...(input.cleanContext === undefined ? {} : { cleanContext: input.cleanContext }),
           // A remote worktree branches from the peer project's default branch, fetching only its configured remote.
           // Shared is explicit so the peer's own new-thread default (possibly worktree) does not apply.
           workspaceStrategy:

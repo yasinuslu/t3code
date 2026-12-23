@@ -668,6 +668,10 @@ export function NewTaskDraftScreen(props: {
       Dialog.alert(title, detail);
       return null;
     }
+    if (flow.cleanContext && flow.cleanContextBlockReason !== null) {
+      Dialog.alert(gt`This thread can't start clean`, flow.cleanContextBlockReason);
+      return null;
+    }
     // Recovery may retain over-cap attachments; block send before uploading a turn the server would reject.
     if (draft.attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
       Dialog.alert(
@@ -933,6 +937,29 @@ export function NewTaskDraftScreen(props: {
     </View>
   );
 
+  const cleanControl =
+    flow.offersCleanContext || flow.cleanContext ? (
+      <ComposerInlineControl
+        accessibilityHint={gt`Starts without your instructions, memory, hooks, skills and plugins`}
+        accessibilityLabel={gt`Clean thread`}
+        disabled={isComposerInteractionLocked}
+        emphasized={flow.cleanContext}
+        icon={flow.cleanContext ? "leaf.fill" : "leaf"}
+        label={flow.cleanContext ? gt`Clean` : gt`Start clean`}
+        selected={flow.cleanContext}
+        showChevron={false}
+        onPress={() => {
+          if (!flow.cleanContext && flow.cleanContextBlockReason !== null) {
+            Dialog.alert(gt`This thread can't start clean`, flow.cleanContextBlockReason);
+            return;
+          }
+          flow.setCleanContext(!flow.cleanContext);
+        }}
+        {...(flow.cleanContext && flow.cleanContextBlockReason !== null
+          ? { tone: "warning" as const }
+          : {})}
+      />
+    ) : null;
   const startsNewWorktree = flow.workspaceMode === "worktree";
   const offersRepositoryChoice =
     startsNewWorktree && (flow.worktreeRepositoryChoices?.length ?? 0) > 0;
@@ -1000,6 +1027,7 @@ export function NewTaskDraftScreen(props: {
           />
         </View>
       )}
+      {cleanControl}
     </View>
   );
 
@@ -1030,7 +1058,11 @@ export function NewTaskDraftScreen(props: {
         </View>
       ) : null}
       {viewportHeight < SHORT_DRAFT_VIEWPORT_HEIGHT ? contextControls : null}
-      {flow.canChooseWorkspace ? workspaceControls : null}
+      {flow.canChooseWorkspace ? (
+        workspaceControls
+      ) : (
+        <View className="flex-row px-2">{cleanControl}</View>
+      )}
     </View>
   );
 

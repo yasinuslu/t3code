@@ -44,6 +44,21 @@ export function resolveAgentTools(
   return agentTools(servers, effective.disabledSkills, agentServersOff);
 }
 
+/** What a thread's sessions get. A clean thread keeps T3's own tools and none the user added. */
+export function resolveThreadAgentTools(
+  settings: ServerSettings,
+  thread: {
+    readonly projectId: ProjectId | null;
+    readonly toolOverrides?: ThreadToolOverrides | undefined;
+    readonly cleanContext?: boolean | undefined;
+  },
+): McpProviderSessionTools {
+  const tools = resolveAgentTools(settings, thread.projectId, thread.toolOverrides);
+  return thread.cleanContext === true
+    ? agentTools([], tools.disabledSkills, tools.disabledAgentMcpServers)
+    : tools;
+}
+
 export function agentTools(
   servers: ReadonlyArray<ResolvedMcpServer>,
   skills: ReadonlyArray<string>,

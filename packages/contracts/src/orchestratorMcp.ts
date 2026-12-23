@@ -193,6 +193,11 @@ export const OrchestratorMcpTerminalDelegatedTaskStatus = Schema.Literals([
 export type OrchestratorMcpTerminalDelegatedTaskStatus =
   typeof OrchestratorMcpTerminalDelegatedTaskStatus.Type;
 
+export const OrchestratorMcpCleanContext = Schema.Boolean.annotate({
+  description:
+    "true: clean thread, its agent starts without the user's CLAUDE.md, memory, hooks, skills and plugins; T3 tools stay. For its whole life. Rejected where the provider lacks cleanContext in orchestrator_capabilities. Omitted: as this thread, where the provider can.",
+});
+
 export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   task: OrchestratorMcpPrompt,
   // Some providers send the whole target object as JSON text.
@@ -224,6 +229,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     }),
   ),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  cleanContext: Schema.optional(OrchestratorMcpCleanContext),
 });
 export type OrchestratorMcpDelegateTaskInput = typeof OrchestratorMcpDelegateTaskInput.Type;
 
@@ -367,6 +373,7 @@ export const OrchestratorMcpCreateThreadRequest = Schema.Struct({
   target: Schema.optional(OrchestratorMcpTarget),
   runtimeMode: Schema.optional(OrchestratorMcpRuntimeMode),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  cleanContext: Schema.optional(OrchestratorMcpCleanContext),
 });
 export type OrchestratorMcpCreateThreadRequest = typeof OrchestratorMcpCreateThreadRequest.Type;
 
@@ -498,6 +505,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   model: Schema.String,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
+  /** A clean thread; absent otherwise. */
+  cleanContext: Schema.optional(Schema.Literal(true)),
   linkedPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
   /** Previews of the thread's work; omitted when there are none. */
   previewLinks: Schema.optionalKey(Schema.Array(ThreadPreviewLink)),
@@ -576,6 +585,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   model: Schema.String,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
+  /** A clean thread; absent otherwise. */
+  cleanContext: Schema.optional(Schema.Literal(true)),
   linkedPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
   /** Previews of the thread's work; omitted when there are none. */
   previewLinks: Schema.optionalKey(Schema.Array(ThreadPreviewLink)),
@@ -811,6 +822,8 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
   /** Models left out of `models`: unlisted visible models, or matches past the cap with `search`. */
   omittedModels: Schema.optional(NonNegativeInt),
   runtimeModes: Schema.optional(Schema.Array(RuntimeMode)),
+  /** Its agent can start clean (`cleanContext`). Absent: it can't. */
+  cleanContext: Schema.optional(Schema.Literal(true)),
   canRunChildTask: Schema.Boolean,
   canRunCrossProviderChildTask: Schema.Boolean,
   constraints: Schema.Array(Schema.String),
@@ -842,6 +855,8 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   modelSelection: ModelSelection,
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
+  /** Sent only for a clean thread, so an older receiver refuses the move instead of dropping it. */
+  cleanContext: Schema.optional(Schema.Boolean),
   /** The checkout the thread works in here, already prepared. Omit for the project root. */
   worktreePath: Schema.optional(TrimmedNonEmptyString),
   branch: Schema.optional(GitRefName),
