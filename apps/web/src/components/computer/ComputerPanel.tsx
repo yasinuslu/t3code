@@ -622,8 +622,8 @@ export function ComputerPanel({
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       {/* Shared Takeover Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 px-3 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 px-3 py-2">
+        <div className="flex min-w-48 flex-1 items-center gap-2">
           <Badge
             size="sm"
             variant={
@@ -704,7 +704,7 @@ export function ComputerPanel({
             </>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
           {hasActiveTarget && hasFrame && threadRef ? (
             <Button
               size="xs"
