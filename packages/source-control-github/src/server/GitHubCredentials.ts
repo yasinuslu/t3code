@@ -429,7 +429,7 @@ export const make = Effect.gen(function* () {
         Effect.catchTags({
           GitHubNotSignedInError: () => Effect.succeed(null),
           // Older versions of gh can read the active login but cannot select one with --user.
-          GitHubCliOutdatedError: () => fromActive(host),
+          GitHubCliOutdatedError: () => fromActive(host, ctx),
         }),
       );
     }

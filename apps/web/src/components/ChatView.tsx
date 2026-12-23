@@ -3259,7 +3259,7 @@ export default function ChatView(props: ChatViewProps) {
     messages,
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
-  const liveStepsBannerItem = useLiveStepsBannerItem(serverProjection);
+  const liveStepsBannerItem = useLiveStepsBannerItem(routeThreadDetailRef);
   const baseComposerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
     const fallbackSelection = draftFallback?.selection;
