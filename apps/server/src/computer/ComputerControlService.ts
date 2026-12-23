@@ -1393,6 +1393,14 @@ const make = Effect.fn("ComputerControlService.make")(function* (
             detail: COMPUTER_DISABLED_DETAIL,
           });
         }
+        // Waiting out a first download here would hold `sdkMutex` for minutes.
+        const install = (yield* driver.status).install;
+        if (install?.state === "downloading" || install?.state === "extracting") {
+          return yield* new ComputerControlError({
+            code: "unavailable",
+            detail: "Computer Use is still downloading its driver. Try again in a minute.",
+          });
+        }
         const config = yield* driver.acquire;
         if (Option.isNone(config) || !config.value.socketPath) {
           const status = yield* driver.status;
@@ -2747,6 +2755,13 @@ const make = Effect.fn("ComputerControlService.make")(function* (
     "ComputerControlService.takeSnapshot",
   )(function* (caller, options) {
     yield* assertRemoteAllowed(caller);
+    // Before any approval: with the feature off, nobody sees the request to answer it.
+    if (!(yield* driver.enabled)) {
+      return yield* new ComputerControlError({
+        code: "disabled",
+        detail: COMPUTER_DISABLED_DETAIL,
+      });
+    }
     yield* ensureControlOrRequestResume(caller, options.app);
 
     const resolved = yield* resolveTargetForAgent(options.app, options.windowId);
@@ -2988,6 +3003,12 @@ const make = Effect.fn("ComputerControlService.make")(function* (
       }
 
       yield* assertRemoteAllowed(caller);
+      if (!(yield* driver.enabled)) {
+        return yield* new ComputerControlError({
+          code: "disabled",
+          detail: COMPUTER_DISABLED_DETAIL,
+        });
+      }
       yield* ensureControlOrRequestResume(caller, options.app);
 
       const resolved = yield* resolveTargetForAgent(options.app, options.windowId);

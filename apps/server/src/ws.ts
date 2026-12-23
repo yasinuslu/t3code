@@ -1,6 +1,7 @@
 import {
   AgentToolsListError,
   ComputerControlError,
+  ExternalBrowserHostNotConnectedError,
   GitCommandError,
   OrchestrationDispatchCommandError,
   SurfaceError,
@@ -268,6 +269,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
 import * as ServerSettings from "./serverSettings.ts";
+import { makeProfileSurfaceFilter } from "./workspace/profileSurfaceFilter.ts";
 import * as ProfileVisibility from "./workspace/ProfileVisibility.ts";
 import { readForkFeature } from "./forkFeatures.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
@@ -3753,6 +3755,7 @@ const layerWsRpc = (
               detail: "Computer Control service is unavailable on this server.",
             }),
         );
+        const profileSurfaces = makeProfileSurfaceFilter(isThreadVisible);
         const requireSurfacePolicy = Effect.fromOption(
           surfacePolicyOption,
           () =>
@@ -5397,15 +5400,46 @@ const layerWsRpc = (
           [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),
           [WS_METHODS.previewLinksStatus]: (input) => previewLinkStatus.status(input),
           [WS_METHODS.externalBrowserBindThread]: (input) =>
-            externalBrowserGateway.bindThread(input),
+            isThreadVisible(input.threadId).pipe(
+              Effect.flatMap((visible) =>
+                visible
+                  ? externalBrowserGateway.bindThread(input)
+                  : Effect.fail(
+                      new ExternalBrowserHostNotConnectedError({
+                        clientId: input.clientId ?? "built-in-preview",
+                      }),
+                    ),
+              ),
+            ),
           [WS_METHODS.externalBrowserResolveOriginApproval]: (input) =>
-            externalBrowserGateway.resolveOriginApproval(input),
+            profileSurfaces
+              .isApprovalVisible(
+                externalBrowserGateway.snapshot.pipe(
+                  Effect.map((state) => state.hosts.flatMap((host) => host.pendingApprovals)),
+                ),
+                input.approvalId,
+              )
+              .pipe(
+                Effect.flatMap((visible) =>
+                  visible
+                    ? externalBrowserGateway.resolveOriginApproval(input)
+                    : Effect.fail(
+                        new ExternalBrowserHostNotConnectedError({ clientId: input.clientId }),
+                      ),
+                ),
+              ),
           [WS_METHODS.externalBrowserInstall]: (input) =>
             externalBrowserInstaller.install(input.target),
           [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
-          [WS_METHODS.subscribeExternalBrowserEvents]: (_input) => externalBrowserGateway.events,
+          [WS_METHODS.subscribeExternalBrowserEvents]: (_input) =>
+            externalBrowserGateway.events.pipe(
+              Stream.mapEffect(profileSurfaces.externalBrowserEvent),
+            ),
           [WS_METHODS.computerStatus]: (_input) =>
-            requireComputerControl.pipe(Effect.flatMap((service) => service.snapshotState)),
+            requireComputerControl.pipe(
+              Effect.flatMap((service) => service.snapshotState),
+              Effect.flatMap(profileSurfaces.computerSnapshot),
+            ),
           [WS_METHODS.computerInstall]: (input) =>
             requireComputerControl.pipe(Effect.flatMap((service) => service.installDriver(input))),
           [WS_METHODS.computerListApps]: (_input) =>
@@ -5414,12 +5448,34 @@ const layerWsRpc = (
             requireComputerControl.pipe(Effect.flatMap((service) => service.control(input))),
           [WS_METHODS.computerResolveApproval]: (input) =>
             requireComputerControl.pipe(
-              Effect.flatMap((service) => service.resolveApproval(input)),
+              Effect.flatMap((service) =>
+                profileSurfaces
+                  .isApprovalVisible(
+                    service.snapshotState.pipe(Effect.map((state) => state.pendingApprovals)),
+                    input.approvalId,
+                  )
+                  .pipe(
+                    Effect.flatMap((visible) =>
+                      visible
+                        ? service.resolveApproval(input)
+                        : Effect.fail(
+                            new ComputerControlError({
+                              code: "invalid-input",
+                              detail: "This approval request belongs to another profile.",
+                            }),
+                          ),
+                    ),
+                  ),
+              ),
             ),
           [WS_METHODS.subscribeComputerEvents]: (_input) =>
             Option.match(computerControlOption, {
               onNone: () => Stream.empty,
-              onSome: (service) => service.events,
+              onSome: (service) =>
+                service.events.pipe(
+                  Stream.mapEffect(profileSurfaces.computerEvent),
+                  Stream.flatMap(Stream.fromIterable),
+                ),
             }),
           [WS_METHODS.surfaceGrant]: (input) =>
             requireSurfacePolicy.pipe(
