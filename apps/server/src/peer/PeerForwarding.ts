@@ -181,6 +181,13 @@ const make = Effect.gen(function* () {
     ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
     const { environmentId: _target, ...args } = encoded;
     yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
+    // The other side cannot see this thread, so a clean caller asks for a clean thread there. If
+    // the provider there can't start one, the refusal names the way out instead of loading a setup.
+    if (toolName === "t3_thread_launch") {
+      const cleanContext = args.cleanContext ?? caller?.cleanContext === true;
+      delete args.cleanContext;
+      if (cleanContext === true) args.cleanContext = true;
+    }
     // A pending upload lives here, so it cannot go with the call.
     if (Array.isArray(args.attachments) && args.attachments.length > 0) {
       return yield* new OrchestratorMcpFailure({

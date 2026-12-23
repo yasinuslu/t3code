@@ -135,6 +135,8 @@ export function useComposerLocalCommands(
               : null;
   return {
     provider,
+    /** Whose skills the composer offers. A clean thread's agent has none. */
+    skillsProvider: picks.cleanContext ? null : provider,
     modelSelection: picks.selection,
     runtimeMode: picks.runtimeMode,
     sideChatUnavailableReason,

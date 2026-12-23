@@ -174,7 +174,7 @@ export const layerFromProjectStore: Layer.Layer<
         const snapshot = instance === undefined ? undefined : yield* instance.snapshot.getSnapshot;
         const supportedRuntimeModes = snapshot?.supportedRuntimeModes;
         const cleanContext = input.thread.cleanContext === true;
-        if (cleanContext && !isProviderCleanContextCapable(snapshot)) {
+        if (cleanContext && snapshot !== undefined && !isProviderCleanContextCapable(snapshot)) {
           return yield* new CleanContextUnsupportedError({
             providerInstanceId: input.modelSelection.instanceId,
             providerName: snapshot?.displayName ?? input.modelSelection.instanceId,

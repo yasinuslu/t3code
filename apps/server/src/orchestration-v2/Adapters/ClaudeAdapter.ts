@@ -2976,7 +2976,16 @@ export function makeClaudeQueryOptions(input: {
   const cleanContext = input.cleanContext === true;
   if (cleanContext) {
     // Launch arguments that load the user's own setup would reach past safe mode.
-    for (const flag of ["agent", "agents", "mcp-config", "plugin-url"]) delete extraArgs[flag];
+    for (const flag of [
+      "agent",
+      "agents",
+      "mcp-config",
+      "plugin-url",
+      "system-prompt",
+      "system-prompt-file",
+    ]) {
+      delete extraArgs[flag];
+    }
     extraArgs["safe-mode"] = null;
   }
   // Claude Code overwrites its CLI append text with the SDK's initialize
@@ -7191,8 +7200,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
   // Re-scan on every send: skills are added and switched off mid-session.
   // The session environment carries its per-project CLAUDE_CONFIG_DIR.
-  const userInvocableSkills = (cwd: string | null, environment: NodeJS.ProcessEnv) =>
-    discoverClaudeSkills(adapterOptions.settings, cwd ?? undefined, environment).pipe(
+  // A clean thread's process loads none of them, so a mention there stays plain text.
+  const userInvocableSkills = (
+    policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+    environment: NodeJS.ProcessEnv,
+  ) =>
+    (policy.cleanContext === true
+      ? Effect.succeed([])
+      : discoverClaudeSkills(adapterOptions.settings, policy.cwd ?? undefined, environment)
+    ).pipe(
       Effect.map(
         (skills) =>
           new Map(
@@ -17001,7 +17017,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             // Plain prompts can launch Claude while skill discovery runs; promotion still needs the
             // installed names cached before the turn begins accepting steers.
             const loadTurnSkills = userInvocableSkills(
-              turnInput.runtimePolicy.cwd,
+              turnInput.runtimePolicy,
               sessionEnvironment,
             ).pipe(
               Effect.tap((loaded) =>
@@ -17608,7 +17624,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             // so a steer naming one would sit unread until this turn ends. Declining runs it next.
             if (hasClaudeSkillMention(turnInput.message.text)) {
               const skills = yield* userInvocableSkills(
-                currentTurn.input.runtimePolicy.cwd,
+                currentTurn.input.runtimePolicy,
                 sessionEnvironment,
               );
               if (planClaudeSkillDispatch(turnInput.message.text, skills) !== undefined) {

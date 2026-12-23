@@ -106,7 +106,7 @@ export function resolveCleanContext(input: {
     return Effect.fail(
       new OrchestratorMcpFailure({
         code: "invalid_request",
-        message: `${cleanContextUnsupportedMessage(input.providerName)} Pick a provider with cleanContext in orchestrator_capabilities, or omit cleanContext.`,
+        message: `${cleanContextUnsupportedMessage(input.providerName)} Pick a provider with cleanContext in orchestrator_capabilities, or pass cleanContext false.`,
       }),
     );
   }

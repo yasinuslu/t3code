@@ -847,13 +847,14 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         settings: {
           ...AUTO_COMPACT_CLAUDE_SETTINGS,
           launchArgs:
-            '--plugin-dir ./mine --mcp-config ./mine.json --agent mine --append-system-prompt "my rules" --verbose',
+            '--plugin-dir ./mine --mcp-config ./mine.json --agent mine --append-system-prompt "my rules" --system-prompt "my own prompt" --verbose',
         },
       });
       assert.isNull(options.extraArgs?.["safe-mode"]);
       assert.isUndefined(options.plugins);
       assert.isUndefined(options.extraArgs?.["mcp-config"]);
       assert.isUndefined(options.extraArgs?.agent);
+      assert.isUndefined(options.extraArgs?.["system-prompt"]);
       assert.isNull(options.extraArgs?.verbose);
       assert.notMatch(
         (options.systemPrompt as { append?: string }).append ?? "",

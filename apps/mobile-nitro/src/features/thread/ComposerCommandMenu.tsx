@@ -296,7 +296,9 @@ function slashItems(input: {
         },
       ]
     : [];
-  const skills = input.provider ? resolveProviderSkillsForCwd(input.provider, input.cwd) : [];
+  const skills = input.local.skillsProvider
+    ? resolveProviderSkillsForCwd(input.local.skillsProvider, input.cwd)
+    : [];
   const visibleSkills = getProviderSkillsForSlashMenu(skills, true);
   const local = (
     command: "side" | "btw" | "clear" | "fork" | "usage" | "secret",
@@ -816,7 +818,7 @@ function MenuPopover(props: {
           resolve: m,
         })
       : trigger.kind === "skill"
-        ? skillItems(trigger, props.provider, props.cwd, props.expandsSkillText)
+        ? skillItems(trigger, props.local.skillsProvider, props.cwd, props.expandsSkillText)
         : trigger.kind === "pull-request"
           ? pullRequestSearch.entries.map((entry): CommandItem => ({
               id: `pr:${entry.projectId}:${threadPullRequestKeyOf(entry)}`,

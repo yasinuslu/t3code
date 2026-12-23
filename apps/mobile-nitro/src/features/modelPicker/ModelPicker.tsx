@@ -147,6 +147,7 @@ export function useThreadPicks(ref: ThreadRef | null) {
     options,
     selection,
     current,
+    cleanContext: (shell ?? (draftProjectId ? draft : null))?.cleanContext === true,
     runtimeMode:
       settings.runtimeMode ??
       shell?.runtimeMode ??
