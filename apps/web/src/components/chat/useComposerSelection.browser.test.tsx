@@ -87,6 +87,7 @@ function Picker(props: {
     environmentId,
     composerDraftTarget: props.draftTarget ?? scopeThreadRef(environmentId, props.thread.id),
     draftThread: null,
+    serverConfig: null,
     activeThread: props.thread,
     isServerThread: true,
     activeRuntime: props.runtime,

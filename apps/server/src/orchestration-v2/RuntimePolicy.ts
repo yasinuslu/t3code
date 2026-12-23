@@ -1,4 +1,6 @@
 import {
+  cleanContextUnsupportedMessage,
+  isProviderCleanContextCapable,
   isRuntimeModeAbove,
   managedRuntimeModeCeilingMessage,
   ModelSelection,
@@ -55,9 +57,25 @@ export class RuntimePolicyAboveCeilingError extends Schema.TaggedError<RuntimePo
 
 export const isRuntimePolicyAboveCeilingError = Schema.is(RuntimePolicyAboveCeilingError);
 
+/**
+ * A clean thread was pointed at a provider that cannot start clean. Refused rather than run with
+ * the user's setup loaded, which the thread would not show.
+ */
+export class CleanContextUnsupportedError extends Schema.TaggedError<CleanContextUnsupportedError>()(
+  "CleanContextUnsupportedError",
+  { providerInstanceId: ProviderInstanceId, providerName: Schema.String },
+) {
+  override get message(): string {
+    return `${cleanContextUnsupportedMessage(this.providerName)} Pick a provider that can, such as Claude.`;
+  }
+}
+
+export const isCleanContextUnsupportedError = Schema.is(CleanContextUnsupportedError);
+
 export const RuntimePolicyV2Error = Schema.Union([
   RuntimePolicyResolveError,
   RuntimePolicyAboveCeilingError,
+  CleanContextUnsupportedError,
 ]);
 export type RuntimePolicyV2Error = typeof RuntimePolicyV2Error.Type;
 
@@ -153,10 +171,15 @@ export const layerFromProjectStore: Layer.Layer<
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
         const instance = yield* providerInstances.getInstance(input.modelSelection.instanceId);
-        const supportedRuntimeModes =
-          instance === undefined
-            ? undefined
-            : (yield* instance.snapshot.getSnapshot).supportedRuntimeModes;
+        const snapshot = instance === undefined ? undefined : yield* instance.snapshot.getSnapshot;
+        const supportedRuntimeModes = snapshot?.supportedRuntimeModes;
+        const cleanContext = input.thread.cleanContext === true;
+        if (cleanContext && snapshot !== undefined && !isProviderCleanContextCapable(snapshot)) {
+          return yield* new CleanContextUnsupportedError({
+            providerInstanceId: input.modelSelection.instanceId,
+            providerName: snapshot?.displayName ?? input.modelSelection.instanceId,
+          });
+        }
         const project = yield* projects.get(input.thread.projectId).pipe(
           Effect.mapError(
             (cause) =>
@@ -179,6 +202,7 @@ export const layerFromProjectStore: Layer.Layer<
         const policy = {
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
+          ...(cleanContext ? { cleanContext } : {}),
           ...(projectRoot === undefined ? {} : { projectRoot }),
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),

@@ -2,6 +2,7 @@ import {
   CommandId,
   type EnvironmentId,
   GitRefName,
+  isProviderCleanContextCapable,
   linkOriginIsFenced,
   MessageId,
   type ModelSelection,
@@ -24,6 +25,7 @@ import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import { runOutcome } from "../../../orchestration-v2/RestartBackgroundNote.ts";
+import { isCleanContextUnsupportedError } from "../../../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
@@ -50,6 +52,7 @@ import {
   providerOptionDescriptors,
   refuseAgentModePick,
   resolveRuntimeMode,
+  resolveCleanContext,
 } from "../../delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -640,6 +643,17 @@ const launchesThread = McpToolAccess.startsThreads(
           )?.supportedRuntimeModes,
         });
       }
+      const cleanTarget = replaying
+        ? undefined
+        : (yield* (yield* ProviderRegistry.ProviderRegistry).getProviders).find(
+            (provider) => provider.instanceId === modelSelection.instanceId,
+          );
+      const cleanContext = yield* resolveCleanContext({
+        requested: input.cleanContext,
+        inherited: caller?.cleanContext,
+        supported: replaying || isProviderCleanContextCapable(cleanTarget),
+        providerName: cleanTarget?.displayName ?? modelSelection.instanceId,
+      });
       const launchedFrom = McpInvocationContext.callerThread(scope);
       const result = yield* ThreadMessageIntake.launchThread({
         commandId,
@@ -661,6 +675,7 @@ const launchesThread = McpToolAccess.startsThreads(
         interactionMode,
         // A worker gets its caller's tools as they are now; later changes stay with the caller.
         ...(caller?.toolOverrides === undefined ? {} : { toolOverrides: caller.toolOverrides }),
+        ...(cleanContext ? { cleanContext } : {}),
         workspaceStrategy: strategy ?? { type: "root" },
         // A blank message is no message: clients that fill every optional field send "".
         ...(!input.message?.trim() && attachments.length === 0
@@ -703,7 +718,10 @@ const launchesThread = McpToolAccess.startsThreads(
             });
           }
           // The administrator's ceiling refuses the mode; say so rather than "unavailable".
-          if (error._tag === "ThreadLaunchError" && isAboveCeilingError(error.cause)) {
+          if (
+            error._tag === "ThreadLaunchError" &&
+            (isAboveCeilingError(error.cause) || isCleanContextUnsupportedError(error.cause))
+          ) {
             return new OrchestratorMcpFailure({
               code: "invalid_request",
               message: error.cause.message,
@@ -851,6 +869,12 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           modelSelection: input.modelSelection,
           supportedRuntimeModes: provider?.supportedRuntimeModes,
         });
+        const cleanContext = yield* resolveCleanContext({
+          requested: input.cleanContext,
+          inherited: undefined,
+          supported: isProviderCleanContextCapable(provider),
+          providerName: provider?.displayName ?? instanceId,
+        });
         const imports = yield* ThreadImportService.ThreadImportService;
         const bundle = input.bundle;
         const workspace =
@@ -876,6 +900,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             ...(worktreePath === undefined ? {} : { worktreePath }),
             runtimeMode: offeredMode,
             interactionMode,
+            cleanContext,
             linkOrigin,
             ...(workspace === undefined ? {} : { workspace }),
           })

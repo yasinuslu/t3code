@@ -261,7 +261,11 @@ import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
-import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
+import {
+  isCleanContextUnsupportedError,
+  isRuntimePolicyAboveCeilingError,
+  RuntimePolicyV2,
+} from "./RuntimePolicy.ts";
 import {
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
@@ -433,11 +437,16 @@ export class OrchestratorSteerBlockedByQuestionError extends Schema.TaggedError<
 
 const isOrchestratorDispatchError = Schema.is(OrchestratorDispatchError);
 
-/** The ceiling refusal under however many dispatch errors wrapped it on the way out. */
-function runtimePolicyCeilingCause(error: unknown) {
+/** The refusal under however many dispatch errors wrapped it on the way out. */
+function dispatchRootCause(error: unknown) {
   let current = error;
   while (isOrchestratorDispatchError(current)) current = current.cause;
-  return isRuntimePolicyAboveCeilingError(current) ? current : undefined;
+  return current;
+}
+
+function runtimePolicyCeilingCause(error: unknown) {
+  const cause = dispatchRootCause(error);
+  return isRuntimePolicyAboveCeilingError(cause) ? cause : undefined;
 }
 
 export class OrchestratorRuntimeModeAboveCeilingError extends Schema.TaggedError<OrchestratorRuntimeModeAboveCeilingError>()(
@@ -4999,6 +5008,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       interactionMode: command.interactionMode,
       branch: command.branch,
       worktreePath: command.worktreePath,
+      ...(command.cleanContext === true ? { cleanContext: true } : {}),
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
       ...(group === undefined ? {} : { group }),
       activeProviderThreadId: null,
@@ -5897,6 +5907,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+      if (
+        thread.cleanContext === true &&
+        command.modelSelection.instanceId !== thread.modelSelection.instanceId
+      ) {
+        yield* runtimePolicy
+          .resolve({ thread, modelSelection: command.modelSelection, includeWorkspace: false })
+          .pipe(mapDispatchError(command));
+      }
       const plan = yield* providerSwitchService
         .plan({
           projection: providerContext!,
@@ -11897,6 +11915,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
+        // The child can run on another provider, so the caller decides instead of the parent.
+        cleanContext: command.cleanContext === true ? true : undefined,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
       };
       const task: OrchestrationV2Subagent = {
@@ -19859,7 +19879,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           if (
             cause._tag === "OrchestratorThreadAboveModeLimitError" ||
             cause._tag === "OrchestratorRuntimeModeAboveCeilingError" ||
-            cause._tag === "OrchestratorSteerBlockedByQuestionError"
+            cause._tag === "OrchestratorSteerBlockedByQuestionError" ||
+            isCleanContextUnsupportedError(dispatchRootCause(cause))
           ) {
             return yield* cause;
           }

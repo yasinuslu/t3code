@@ -702,11 +702,11 @@ export const Composer = memo(function Composer(props: {
   const skillLabels = useMemo(
     () =>
       new Map(
-        (local.provider ? resolveProviderSkillsForCwd(local.provider, cwd) : [])
+        (local.skillsProvider ? resolveProviderSkillsForCwd(local.skillsProvider, cwd) : [])
           .filter(isProviderSkillUserInvocable)
           .map((skill) => [skill.name, skill.displayName?.trim() || skill.name] as const),
       ),
-    [local.provider, cwd],
+    [local.skillsProvider, cwd],
   );
   const modelLabels = useMemo(
     () =>

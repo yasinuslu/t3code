@@ -261,6 +261,7 @@ import {
   useThreadHandoffBannerItem,
 } from "./chat/ThreadHandoffBanner";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
+import { ComposerCleanToggle } from "./ComposerCleanToggle";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
@@ -319,6 +320,7 @@ import {
   DraftId,
 } from "../composerDraftStore";
 import { type TerminalContextDraft } from "../lib/terminalContext";
+import { cleanContextBlockReason } from "@t3tools/client-runtime/contract-labels";
 import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/terminalSessions";
@@ -1688,6 +1690,16 @@ export default function ChatView(props: ChatViewProps) {
   const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
   const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
   const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
+  const cleanThread = activeThread?.cleanContext === true;
+  const offersCleanThreads =
+    useForkFeature("cleanThreads") && serverConfig?.environment.capabilities.cleanThreads === true;
+  const cleanBlockedReason = cleanContextBlockReason(
+    serverConfig,
+    providerStatuses,
+    multipleModelSelections?.map((selection) => selection.instanceId) ??
+      (activeProviderInstanceId === null ? [] : [activeProviderInstanceId]),
+    messages,
+  );
   const activeUsageModel =
     [
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
@@ -3650,6 +3662,7 @@ export default function ChatView(props: ChatViewProps) {
     activeRuntime,
     activeProjectSettings,
     settings,
+    serverConfig,
     providerStatuses,
     lockedProvider,
     supportsProviderSwitchingViaHandoff,
@@ -4272,6 +4285,7 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
+              clean={cleanThread && (isServerThread || cleanBlockedReason === null)}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
                   ? null
@@ -4809,21 +4823,35 @@ export default function ChatView(props: ChatViewProps) {
                                     ? {}
                                     : {
                                         trailing: (
-                                          <ComposerContextPermissions
-                                            environmentId={environmentId}
-                                            runtimeMode={runtimeMode}
-                                            supportedRuntimeModes={draftSupportedRuntimeModes(
-                                              activeProviderStatus?.supportedRuntimeModes,
-                                              multipleModelSelections,
-                                              providerStatuses,
-                                            )}
-                                            instanceId={draftRuntimeModeLimitsInstance(
-                                              activeProviderStatus?.instanceId,
-                                              multipleModelSelections,
-                                            )}
-                                            cwd={gitCwd}
-                                            onRuntimeModeChange={handleRuntimeModeChangeStable}
-                                          />
+                                          <>
+                                            {offersCleanThreads || cleanThread ? (
+                                              <ComposerCleanToggle
+                                                clean={cleanThread}
+                                                blockedReason={cleanBlockedReason}
+                                                onCleanChange={(cleanContext) => {
+                                                  setDraftThreadContext(composerDraftTarget, {
+                                                    cleanContext,
+                                                  });
+                                                  scheduleComposerFocusStable();
+                                                }}
+                                              />
+                                            ) : null}
+                                            <ComposerContextPermissions
+                                              environmentId={environmentId}
+                                              runtimeMode={runtimeMode}
+                                              supportedRuntimeModes={draftSupportedRuntimeModes(
+                                                activeProviderStatus?.supportedRuntimeModes,
+                                                multipleModelSelections,
+                                                providerStatuses,
+                                              )}
+                                              instanceId={draftRuntimeModeLimitsInstance(
+                                                activeProviderStatus?.instanceId,
+                                                multipleModelSelections,
+                                              )}
+                                              cwd={gitCwd}
+                                              onRuntimeModeChange={handleRuntimeModeChangeStable}
+                                            />
+                                          </>
                                         ),
                                       })}
                                 />

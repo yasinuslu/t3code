@@ -217,6 +217,8 @@ const SYMBOLS: Record<string, string> = {
   "slider.horizontal.3": "IconSliders",
   "smallcircle.filled.circle": "IconIssue",
   sparkles: "IconSparkles",
+  leaf: "IconLeaf",
+  "leaf.fill": "IconLeaf:fill",
   square: "IconSquircle",
   "square.3.layers.3d": "IconLayers",
   "square.and.arrow.up": "IconShare",

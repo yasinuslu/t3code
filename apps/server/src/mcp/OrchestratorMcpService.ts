@@ -75,6 +75,7 @@ import {
   resolveProjectProviderInstanceEnabled,
   liveQuestionRequestIds,
   SECRET_REQUEST_UNSAVED_NOTE,
+  isProviderCleanContextCapable,
 } from "@t3tools/contracts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
@@ -159,6 +160,7 @@ import {
   resolveRuntimeMode,
   runtimeModeRank,
   taskPrompt,
+  resolveCleanContext,
 } from "./delegatedTaskModes.ts";
 import {
   assertSendableThread,
@@ -206,7 +208,15 @@ function promptTitle(prompt: string): string {
 interface ResolvedTarget {
   readonly modelSelection: ModelSelection;
   readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
+  readonly supportsCleanContext: boolean;
+  readonly providerName: string;
 }
+
+const targetSupport = (provider: ServerProvider): Omit<ResolvedTarget, "modelSelection"> => ({
+  supportedRuntimeModes: provider.supportedRuntimeModes,
+  supportsCleanContext: isProviderCleanContextCapable(provider),
+  providerName: provider.displayName ?? provider.instanceId,
+});
 
 type TerminalTaskStatus = Extract<
   OrchestratorMcpDelegateTaskResult["status"],
@@ -1122,6 +1132,7 @@ function listItemFromShell(
     model: shell.modelSelection.model,
     runtimeMode: shell.runtimeMode,
     interactionMode: shell.interactionMode,
+    ...(shell.cleanContext === true ? { cleanContext: true as const } : {}),
     linkedPullRequest: shell.linkedPullRequest ?? null,
     ...threadPullRequests(shell.pullRequests),
     ...(shell.previewLinks?.length ? { previewLinks: shell.previewLinks } : {}),
@@ -1198,6 +1209,7 @@ function threadDetail(
     model: projection.thread.modelSelection.model,
     runtimeMode: projection.thread.runtimeMode,
     interactionMode: projection.thread.interactionMode,
+    ...(projection.thread.cleanContext === true ? { cleanContext: true as const } : {}),
     linkedPullRequest: projection.thread.linkedPullRequest ?? null,
     ...threadDetailPullRequests(projection.thread.pullRequests, firstPage),
     ...(projection.thread.previewLinks?.length
@@ -2154,7 +2166,7 @@ const make = Effect.gen(function* () {
     }
     const modelSelection = { instanceId, model, ...(options === undefined ? {} : { options }) };
     if (Option.isNone(accountBalancer)) {
-      return { modelSelection, supportedRuntimeModes: provider.supportedRuntimeModes };
+      return { modelSelection, ...targetSupport(provider) };
     }
     // A target that names no instance leaves the account to the balancer.
     const balanced = (yield* accountBalancer.value.chooseForLaunch({
@@ -2167,8 +2179,8 @@ const make = Effect.gen(function* () {
     );
     return balancedProvider !== undefined &&
       orchestrationCapableInstanceIds.has(balanced.instanceId)
-      ? { modelSelection: balanced, supportedRuntimeModes: balancedProvider.supportedRuntimeModes }
-      : { modelSelection, supportedRuntimeModes: provider.supportedRuntimeModes };
+      ? { modelSelection: balanced, ...targetSupport(balancedProvider) }
+      : { modelSelection, ...targetSupport(provider) };
   });
 
   const requestKey = (clientRequestId: string | undefined): Effect.Effect<string> =>
@@ -3340,6 +3352,7 @@ const make = Effect.gen(function* () {
             provider.supportedRuntimeModes.length === 0
               ? {}
               : { runtimeModes: [...provider.supportedRuntimeModes] }),
+            ...(isProviderCleanContextCapable(provider) ? { cleanContext: true as const } : {}),
             canRunChildTask: constraints.length === 0,
             canRunCrossProviderChildTask: constraints.length === 0,
             constraints: [...constraints],
@@ -3424,6 +3437,12 @@ const make = Effect.gen(function* () {
         parent.thread.interactionMode,
         input.interactionMode,
       );
+      const cleanContext = yield* resolveCleanContext({
+        requested: input.cleanContext,
+        inherited: parent.thread.cleanContext,
+        supported: isRetryOfAcceptedDelegation || target.supportsCleanContext,
+        providerName: target.providerName,
+      });
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       const childRepositories = Effect.fn("OrchestratorMcpService.childRepositories")(function* () {
         const repositories = yield* threadLaunch
@@ -3528,6 +3547,7 @@ const make = Effect.gen(function* () {
               modelSelection: target.modelSelection,
               runtimeMode,
               interactionMode,
+              ...(cleanContext ? { cleanContext } : {}),
               ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
               // Async delegations wake the parent on every child terminal; wait
               // delegations deliver through the blocking tool call until `awaitTask`
@@ -3866,6 +3886,12 @@ const make = Effect.gen(function* () {
                 parent.thread.interactionMode,
                 request.interactionMode,
               );
+              const cleanContext = yield* resolveCleanContext({
+                requested: request.cleanContext,
+                inherited: parent.thread.cleanContext,
+                supported: isRetryOfAcceptedCreation || target.supportsCleanContext,
+                providerName: target.providerName,
+              });
               yield* assertTargetEnabledForProject(parent, commandId, target);
               const title = threadTitle({
                 parentTitle: parent.thread.title,
@@ -3899,6 +3925,7 @@ const make = Effect.gen(function* () {
                   modelSelection: target.modelSelection,
                   runtimeMode,
                   interactionMode,
+                  ...(cleanContext ? { cleanContext } : {}),
                   branch: parent.thread.branch,
                   worktreePath: parent.thread.worktreePath,
                   ...(parent.thread.toolOverrides === undefined

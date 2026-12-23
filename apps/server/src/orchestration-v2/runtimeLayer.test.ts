@@ -65,6 +65,7 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -102,6 +103,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import { layerNoTaskFolders } from "../../testkit/ProviderTurnStartFixtures.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
+import * as RuntimePolicy from "./RuntimePolicy.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -273,6 +275,9 @@ const claudeProviderInstance = {
   driverKind: claudeDriver,
   continuationIdentity: { driverKind: claudeDriver, continuationKey: "claude:test" },
   displayName: "Claude test",
+  snapshot: {
+    getSnapshot: Effect.succeed({ supportsCleanContext: true }),
+  } as unknown as ProviderInstance["snapshot"],
   orchestrationAdapter: {
     ...orchestrationAdapter,
     instanceId: claudeInstanceId,
@@ -3191,6 +3196,47 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.isNotNull((yield* orchestrator.getThreadProjection(grandchildId)).thread.deletedAt);
       assert.isNull((yield* orchestrator.getThreadProjection(otherId)).thread.deletedAt);
     }),
+  );
+
+  it.effect("keeps a clean thread off a provider that would load the user's setup", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-clean-thread-switch");
+      const isDispatchError = Schema.is(Orchestrator.OrchestratorDispatchError);
+      const cleanSelection = { instanceId: claudeInstanceId, model: "claude-test" };
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("runtime-clean-thread-switch-create"),
+        createdBy: "user",
+        creationSource: "web",
+        threadId,
+        projectId: ProjectId.make("runtime-clean-thread-switch-project"),
+        title: "Clean",
+        modelSelection: cleanSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cleanContext: true,
+        branch: null,
+        worktreePath: process.cwd(),
+      });
+      for (const type of ["thread.model-selection.set", "provider.switch"] as const) {
+        const command = {
+          type,
+          commandId: CommandId.make(`runtime-clean-thread-switch-${type}`),
+          threadId,
+          modelSelection,
+        };
+        // The refusal is not recorded, so the same command is judged again on a retry.
+        for (const _attempt of ["first", "retry"]) {
+          let refused: unknown = yield* orchestrator.dispatch(command).pipe(Effect.flip);
+          while (isDispatchError(refused)) refused = refused.cause;
+          assert.isTrue(RuntimePolicy.isCleanContextUnsupportedError(refused));
+        }
+      }
+      const { thread } = yield* orchestrator.getThreadProjection(threadId);
+      assert.deepEqual(thread.modelSelection, cleanSelection);
+      assert.isTrue(thread.cleanContext);
+    }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 
   it.effect("applies lifecycle commands idempotently and emits archive/removal shell deltas", () =>

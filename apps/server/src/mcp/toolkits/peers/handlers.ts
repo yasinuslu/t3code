@@ -5,6 +5,7 @@ import * as PeerEnvironments from "../../../peers/PeerEnvironments.ts";
 import * as ManagerScope from "../../ManagerScope.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { readCaller } from "../../threadAccess.ts";
 import { PeersToolkit } from "./tools.ts";
 
 const toFailure = (error: PeerEnvironments.PeerError) =>
@@ -75,7 +76,17 @@ export const layer = McpToolAccess.toLayer(
       ),
       t3_peer_thread_launch: McpToolAccess.actsAsCaller(({ peer, message, ...input }) =>
         managerOnly(
-          peers.launch(peer, { ...input, text: message }).pipe(Effect.mapError(toFailure)),
+          readCaller().pipe(
+            Effect.flatMap(({ caller }) =>
+              peers
+                .launch(peer, {
+                  ...input,
+                  cleanContext: input.cleanContext ?? caller?.cleanContext === true,
+                  text: message,
+                })
+                .pipe(Effect.mapError(toFailure)),
+            ),
+          ),
         ),
       ),
       t3_peer_thread_send: McpToolAccess.actsAsCaller(({ peer, threadId, message }) =>

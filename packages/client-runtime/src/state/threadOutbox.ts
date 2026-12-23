@@ -91,6 +91,7 @@ export interface PendingThreadCreationInput {
   readonly runtimeMode?: RuntimeMode;
   readonly interactionMode?: ProviderInteractionMode;
   readonly creation: {
+    readonly cleanContext?: boolean;
     readonly projectId: ProjectId;
     readonly branch: string | null;
     readonly workspaceMode: "local" | "worktree";
@@ -113,6 +114,7 @@ export function pendingThreadCreationShell(
     modelSelection: input.modelSelection,
     runtimeMode: input.runtimeMode ?? DEFAULT_RUNTIME_MODE,
     interactionMode: input.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+    ...(creation.cleanContext ? { cleanContext: true } : {}),
     branch: creation.branch,
     pullRequests: [],
     worktreePath: creation.workspaceMode === "worktree" ? null : creation.worktreePath,

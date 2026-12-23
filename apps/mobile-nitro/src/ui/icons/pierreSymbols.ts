@@ -106,6 +106,8 @@ import pierre_keyboard from "./pierre-android/keyboard.svg";
 import pierre_keyboard_dismiss from "./pierre-android/keyboard_dismiss.svg";
 import pierre_laptop from "./pierre-android/laptop.svg";
 import pierre_layers from "./pierre-android/layers.svg";
+import pierre_leaf from "./pierre-android/leaf.svg";
+import pierre_leaf_fill from "./pierre-android/leaf_fill.svg";
 import pierre_link from "./pierre-android/link.svg";
 import pierre_list_bullet from "./pierre-android/list_bullet.svg";
 import pierre_list_number from "./pierre-android/list_number.svg";
@@ -308,6 +310,8 @@ export const pierreSymbolIcons: Record<string, ImageLoader> = {
   keyboard: pierre_keyboard,
   "keyboard.chevron.compact.down": pierre_keyboard_dismiss,
   laptopcomputer: pierre_laptop,
+  leaf: pierre_leaf,
+  "leaf.fill": pierre_leaf_fill,
   lightbulb: pierre_bulb,
   "line.3.horizontal": pierre_menu,
   "line.3.horizontal.decrease": pierre_filter,

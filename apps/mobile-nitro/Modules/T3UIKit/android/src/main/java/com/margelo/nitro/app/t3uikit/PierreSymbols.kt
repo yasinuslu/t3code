@@ -127,6 +127,8 @@ internal val PIERRE_SYMBOLS: Map<String, String> = mapOf(
   "keyboard" to "ic_pierre_keyboard",
   "keyboard.chevron.compact.down" to "ic_pierre_keyboard_dismiss",
   "laptopcomputer" to "ic_pierre_laptop",
+  "leaf" to "ic_pierre_leaf",
+  "leaf.fill" to "ic_pierre_leaf_fill",
   "lightbulb" to "ic_pierre_bulb",
   "line.3.horizontal" to "ic_pierre_menu",
   "line.3.horizontal.decrease" to "ic_pierre_filter",

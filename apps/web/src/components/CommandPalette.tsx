@@ -82,6 +82,7 @@ import {
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
+  LeafIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -554,6 +555,7 @@ function OpenCommandPaletteDialog(props: {
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const managerOn = useForkFeature("manager");
   const codeProfilesOn = useForkFeature("codeProfiles");
+  const cleanThreadsOn = useForkFeature("cleanThreads");
   const severalProfiles =
     useBrainstormStore((state) => (state.profiles?.length ?? 0) > 1) && codeProfilesOn;
   const serverCodeProfiles = useAtomValue(primaryServerSettingsAtom).codeProfiles;
@@ -596,6 +598,9 @@ function OpenCommandPaletteDialog(props: {
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
+  const anyEnvironmentStartsClean = environments.some(
+    (environment) => environment.serverConfig?.environment.capabilities.cleanThreads === true,
+  );
   const issuesPanelEnvironmentId =
     environments.find((environment) => environment.serverConfig?.environment.capabilities.issues)
       ?.environmentId ?? null;
@@ -1655,6 +1660,26 @@ function OpenCommandPaletteDialog(props: {
       });
     }
 
+    if (activeProjectTitle && cleanThreadsOn && anyEnvironmentStartsClean) {
+      actionItems.push({
+        kind: "action",
+        value: "action:new-clean-thread",
+        searchTerms: ["clean", "fresh", "new thread", "no memory", "no instructions", "blank"],
+        title: gt`New clean thread in ${{ project: activeProjectTitle }}`,
+        description: gt`Without your instructions, memory, hooks, skills and plugins`,
+        icon: <LeafIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          await startNewThreadFromContext({
+            activeDraftThread,
+            activeThread: activeThread ?? undefined,
+            defaultProjectRef,
+            handleNewThread: (ref) =>
+              handleNewThread(readNewThreadProjectRef(ref), { cleanContext: true }),
+          });
+        },
+      });
+    }
+
     actionItems.push({
       kind: "submenu",
       value: "action:new-thread-in",
@@ -2054,7 +2079,7 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: `action:profile-window:${profile}`,
         searchTerms: ["window", "profile", profile, "open"],
-        title: `Open ${profile} window`,
+        title: gt`Open ${{ profile }} window`,
         description: index < 9 ? `Alt+${index + 1}` : undefined,
         icon: <MonitorIcon className={ITEM_ICON_CLASS} />,
         run: async () => {
@@ -2113,7 +2138,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:manager",
       searchTerms: ["manager", "chat", "overlay", "goals", "tasks", "status", "plan"],
-      title: "Show or hide the manager",
+      title: gt`Show or hide the manager`,
       icon: <CompassIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "manager.toggle",
       run: async () => toggleManager(),

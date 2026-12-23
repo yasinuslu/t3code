@@ -296,7 +296,9 @@ function slashItems(input: {
         },
       ]
     : [];
-  const skills = input.provider ? resolveProviderSkillsForCwd(input.provider, input.cwd) : [];
+  const skills = input.local.skillsProvider
+    ? resolveProviderSkillsForCwd(input.local.skillsProvider, input.cwd)
+    : [];
   const visibleSkills = getProviderSkillsForSlashMenu(skills, true);
   const local = (
     command: "side" | "btw" | "clear" | "fork" | "usage" | "secret",
@@ -328,8 +330,10 @@ function slashItems(input: {
   if (input.atPromptStart && input.provider) {
     const commands = getProviderSlashCommandsForSlashMenu(
       resolveProviderSlashCommandsForCwd(input.provider, input.cwd),
-      visibleSkills,
+      // Claude lists its skills as commands too, which a clean thread lacks as well.
+      resolveProviderSkillsForCwd(input.provider, input.cwd),
       input.provider.driver,
+      input.local.skillsProvider !== null,
     );
     for (const command of commands) {
       if (!foldSearchText(command.name).includes(query)) continue;
@@ -816,7 +820,7 @@ function MenuPopover(props: {
           resolve: m,
         })
       : trigger.kind === "skill"
-        ? skillItems(trigger, props.provider, props.cwd, props.expandsSkillText)
+        ? skillItems(trigger, props.local.skillsProvider, props.cwd, props.expandsSkillText)
         : trigger.kind === "pull-request"
           ? pullRequestSearch.entries.map((entry): CommandItem => ({
               id: `pr:${entry.projectId}:${threadPullRequestKeyOf(entry)}`,

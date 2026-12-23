@@ -497,6 +497,10 @@ const seedLaptopThreads = Layer.effectDiscard(
         interactionMode: "plan",
       }),
       {
+        ...liveThreadShell(ThreadId.make("thread:laptop-clean"), { runtimeMode: "full-access" }),
+        cleanContext: true,
+      },
+      {
         ...liveThreadShell(ThreadId.make("thread:laptop-from-desk"), {
           runtimeMode: "full-access",
         }),
@@ -855,6 +859,19 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       expect(failureOf(withUpload)).toMatchObject({ code: "invalid_request" });
       expect(yield* Ref.get(b.bearers)).toEqual([]);
       expect((yield* Ref.get(seen)).launches).toHaveLength(2);
+
+      // A clean thread asks for a clean one there too, which the box's Codex can't start.
+      const clean = yield* launch("thread:laptop-clean", { clientRequestId: "launch-clean" });
+      expect(failureOf(clean)).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("clean"),
+      });
+      expect((yield* Ref.get(seen)).launches).toHaveLength(2);
+      const ordinary = yield* launch("thread:laptop-clean", {
+        clientRequestId: "launch-ordinary",
+        cleanContext: false,
+      });
+      expect(ordinary.isError).toBe(false);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

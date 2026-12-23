@@ -549,6 +549,7 @@ export function buildLocalDraftThread(
     modelSelection: fallbackModelSelection,
     runtimeMode: draftThread.runtimeMode,
     interactionMode: draftThread.interactionMode,
+    ...(draftThread.cleanContext ? { cleanContext: true } : {}),
     branch: draftThread.branch,
     worktreePath: draftThread.worktreePath,
     activeProviderThreadId: null,
@@ -1467,8 +1468,12 @@ export function makeModelDisabledReason(
     "nextModelSelection"
   > | null,
   resolve: MessageResolver = mSource,
+  /** Why the thread cannot move to an instance at all, such as a clean thread's provider limits. */
+  instanceBlockReason: (instanceId: ProviderInstanceId) => string | null = () => null,
 ) {
   return (instanceId: ProviderInstanceId, model: string): string | null => {
+    const blocked = instanceBlockReason(instanceId);
+    if (blocked !== null) return blocked;
     if (!context) return null;
     const reason = getStartedThreadModelChangeBlockReason(
       { ...context, nextModelSelection: { instanceId, model } },

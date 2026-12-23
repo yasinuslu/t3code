@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
-import { ChevronDownIcon, MessagesSquareIcon } from "lucide-react";
+import { ChevronDownIcon, LeafIcon, MessagesSquareIcon } from "lucide-react";
 import { Badge } from "../ui/badge";
 import {
   memo,
@@ -73,6 +73,8 @@ interface ChatHeaderProps {
   activeThreadTitle: string;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
+  /** The thread runs without the user's instructions, memory, hooks, skills and plugins. */
+  clean?: boolean;
   activeProject: EnvironmentProject | null;
   /** Where the thread came from: its parent, the thread it was forked from or that launched it. */
   originTitle: string | null;
@@ -102,6 +104,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadTitle,
   activeThreadLinkOrigin,
   isServerThread,
+  clean = false,
   activeProject,
   originTitle,
   originDescription,
@@ -193,7 +196,7 @@ export const ChatHeader = memo(function ChatHeader({
       stopObserving();
     };
   }, [
-    // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures
     activeProjectName,
     activeThreadTitle,
     originTitle,
@@ -339,7 +342,7 @@ export const ChatHeader = memo(function ChatHeader({
         <>
           <Badge size="lg" className="shrink-0">
             <MessagesSquareIcon aria-hidden />
-            Manager
+            <T>Manager</T>
           </Badge>
           <ManagerMachineSwitcher className="shrink-0" />
         </>
@@ -484,7 +487,7 @@ export const ChatHeader = memo(function ChatHeader({
               render={
                 <h2
                   aria-label={activeThreadTitle}
-                  className="min-w-0 flex-1"
+                  className={cn("min-w-0", !clean && "flex-1")}
                   dir={textDirection(activeThreadTitle)}
                 />
               }
@@ -493,6 +496,24 @@ export const ChatHeader = memo(function ChatHeader({
               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
             </SharedTooltipTrigger>
           )}
+          {renamingTitle === null && clean ? (
+            <SharedTooltipTrigger
+              render={
+                <Badge
+                  variant="success"
+                  size="sm"
+                  className={cn("shrink-0", !isServerThread && "ms-2")}
+                />
+              }
+              label={<T>Runs without your instructions, memory, hooks, skills and plugins</T>}
+            >
+              <LeafIcon aria-hidden />
+              {/* A phone header has no room for both the word and the thread's title. */}
+              <span className="max-sm:sr-only">
+                <T>Clean</T>
+              </span>
+            </SharedTooltipTrigger>
+          ) : null}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <SharedTooltipTrigger
               render={<Badge variant="info" size="sm" />}

@@ -2377,12 +2377,14 @@ const makeProfileLockGuards = Effect.fn("ws.makeProfileLockGuards")(function* (
     );
   const requireHandoffThreadVisible = (threadId: ThreadId) =>
     requireThreadVisible(threadId).pipe(
+      Effect.tapError((error) => Effect.logDebug("Hid a thread from a handoff", error)),
       Effect.mapError(
         () => new ThreadHandoffError({ reason: "not_found", message: "Thread not found." }),
       ),
     );
   const requireMcpSignInThreadVisible = (input: { threadId: ThreadId; server: string }) =>
     requireThreadVisible(input.threadId).pipe(
+      Effect.tapError((error) => Effect.logDebug("Hid a thread from an MCP sign-in", error)),
       Effect.mapError(
         () => new ProviderMcpSignInError({ server: input.server, detail: "Thread not found." }),
       ),
@@ -4163,6 +4165,7 @@ const layerWsRpc = (
                         interactionMode: input.interactionMode,
                         workspaceStrategy,
                         ...(input.group === undefined ? {} : { group: input.group }),
+                        ...(input.cleanContext === true ? { cleanContext: true } : {}),
                         ...(input.initialMessage === undefined
                           ? {}
                           : {
@@ -4392,6 +4395,9 @@ const layerWsRpc = (
             ),
           [WS_METHODS.agentFeedbackAnswerRequest]: (input) =>
             requireThreadVisible(input.threadId).pipe(
+              Effect.tapError((error) =>
+                Effect.logDebug("Hid a thread from a feedback answer", error),
+              ),
               Effect.mapError(() => new AgentFeedbackRequestError({ reason: "not_found" })),
               Effect.andThen(feedbackStore.answer(input)),
             ),

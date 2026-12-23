@@ -31,6 +31,7 @@ import {
   type GitCommandError,
   TaskFolderError,
   ThreadId,
+  isProviderCleanContextCapable,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -77,6 +78,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
+import { CleanContextUnsupportedError } from "./RuntimePolicy.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
@@ -134,6 +136,8 @@ export interface ThreadLaunchInput {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly toolOverrides?: ThreadToolOverrides;
+  /** Start the agent without the user's own setup. Ignored for an existing thread. */
+  readonly cleanContext?: boolean;
   /** The group a new thread starts in. */
   readonly group?: ThreadGroup;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
@@ -1640,6 +1644,27 @@ const make = Effect.gen(function* () {
         commandId: input.commandId,
         instanceId: account.modelSelection.instanceId,
       });
+      if (
+        input.cleanContext === true &&
+        input.reuseExistingThread !== true &&
+        Option.isNone(launchReceipt)
+      ) {
+        const { instanceId } = account.modelSelection;
+        const provider = (yield* providerRegistry.getProviders).find(
+          (candidate) => candidate.instanceId === instanceId,
+        );
+        if (!isProviderCleanContextCapable(provider)) {
+          return yield* mapError(
+            input,
+            "resolve-project",
+          )(
+            new CleanContextUnsupportedError({
+              providerInstanceId: instanceId,
+              providerName: provider?.displayName ?? instanceId,
+            }),
+          );
+        }
+      }
       // Recover ids from accepted launch receipts before allocating; retries have no client id and new ids collide with receipts.
       const reusableLaunchReceipt =
         input.threadId === undefined &&
@@ -1745,6 +1770,7 @@ const make = Effect.gen(function* () {
               ...(input.reviewPullRequest === undefined
                 ? {}
                 : { reviewPullRequest: input.reviewPullRequest }),
+              ...(input.cleanContext === true ? { cleanContext: true } : {}),
               ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
               ...(input.group === undefined ? {} : { group: input.group }),
               ...(input.importedNativeThread === undefined

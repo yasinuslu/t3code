@@ -833,6 +833,37 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.isNull(bare.extraArgs?.["plugin-dir"]);
   });
 
+  it.each([false, true])(
+    "starts a clean thread's process without the user's setup (resume: %s)",
+    (resume) => {
+      const options = ClaudeAdapter.makeClaudeQueryOptions({
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        nativeThreadId: "native-clean",
+        resume,
+        cwd: "/workspace",
+        cleanContext: true,
+        mcpServers: { "t3-code": { type: "http", url: "http://127.0.0.1/mcp" } },
+        appendSystemPromptFileText: "my house rules",
+        settings: {
+          ...AUTO_COMPACT_CLAUDE_SETTINGS,
+          launchArgs:
+            '--plugin-dir ./mine --mcp-config ./mine.json --agent mine --append-system-prompt "my rules" --system-prompt "my own prompt" --verbose',
+        },
+      });
+      assert.isNull(options.extraArgs?.["safe-mode"]);
+      assert.isUndefined(options.plugins);
+      assert.isUndefined(options.extraArgs?.["mcp-config"]);
+      assert.isUndefined(options.extraArgs?.agent);
+      assert.isUndefined(options.extraArgs?.["system-prompt"]);
+      assert.isNull(options.extraArgs?.verbose);
+      assert.notMatch(
+        (options.systemPrompt as { append?: string }).append ?? "",
+        /my (house )?rules/,
+      );
+      assert.hasAllKeys(options.mcpServers, ["t3-code"]);
+    },
+  );
+
   it("makes a resumed Claude session wait for its MCP servers before the first request", () => {
     const appThread = {
       lineage: {
@@ -12217,6 +12248,28 @@ describe("ClaudeAdapter fork: profiles, auto-compact, todo tools, lost sessions"
           projectConfigDir: { path: "/profiles/yu/claude", profile: "yu" },
         },
       ]);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("keeps a clean thread's shorter command list from the folder's other threads", () =>
+    Effect.gen(function* () {
+      let handed = 0;
+      const h = yield* makeClaudeHarness({
+        runtimePolicy: { cwd: "/code/yu/project", cleanContext: true },
+        onCommandsChanged: () =>
+          Effect.sync(() => {
+            handed += 1;
+          }),
+      });
+      yield* h.startTurn("/reload-skills");
+      yield* h.claude.emitAndWait({
+        type: "system",
+        subtype: "commands_changed",
+        commands: [],
+        uuid: "00000000-0000-4000-8000-000000000902",
+        session_id: NATIVE_SESSION,
+      } as SDKMessage);
+      assert.equal(handed, 0);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
