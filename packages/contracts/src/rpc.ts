@@ -400,6 +400,30 @@ import {
 } from "./preview.ts";
 import { PreviewLinkStatusInput, PreviewLinkStatusResult } from "./threadPreviewLink.ts";
 import {
+  ExternalBrowserBindThreadInput,
+  ExternalBrowserEvent,
+  ExternalBrowserHostNotConnectedError,
+  ExternalBrowserInstallError,
+  ExternalBrowserInstallInput,
+  ExternalBrowserInstallResult,
+  ExternalBrowserResolveOriginApprovalInput,
+} from "./externalBrowser.ts";
+import {
+  ComputerControlError,
+  ComputerControlInput,
+  ComputerEvent,
+  ComputerInstallInput,
+  ComputerResolveApprovalInput,
+  ComputerStateSnapshot,
+} from "./computer.ts";
+import { CuaApplication, CuaHostStatus } from "./cua.ts";
+import {
+  SurfaceError,
+  SurfaceGrant,
+  SurfaceGrantInput,
+  SurfaceRevokeGrantInput,
+} from "./surface.ts";
+import {
   DeviceActionInput,
   DeviceCloseInput,
   DeviceConfigureInput,
@@ -667,6 +691,18 @@ export const WS_METHODS = {
   previewLinksStatus: "previewLinks.status",
   previewStopLocalServer: "preview.stopLocalServer",
 
+  externalBrowserBindThread: "externalBrowser.bindThread",
+  externalBrowserResolveOriginApproval: "externalBrowser.resolveOriginApproval",
+  externalBrowserInstall: "externalBrowser.install",
+
+  computerStatus: "computer.status",
+  computerInstall: "computer.install",
+  computerListApps: "computer.listApps",
+  computerControl: "computer.control",
+  computerResolveApproval: "computer.resolveApproval",
+  surfaceGrant: "surface.grant",
+  surfaceRevokeGrant: "surface.revokeGrant",
+
   deviceConfigure: "device.configure",
   deviceList: "device.list",
   deviceTestHost: "device.testHost",
@@ -846,6 +882,8 @@ export const WS_METHODS = {
   worktreeSetupCancel: "worktreeSetup.cancel",
   subscribeTerminalMetadata: "subscribeTerminalMetadata",
   subscribePreviewEvents: "subscribePreviewEvents",
+  subscribeExternalBrowserEvents: "subscribeExternalBrowserEvents",
+  subscribeComputerEvents: "subscribeComputerEvents",
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeDeviceState: "subscribeDeviceState",
@@ -2386,9 +2424,82 @@ const WsSubscribeHtmlPreviewThemeRpc = Rpc.make(WS_METHODS.subscribeHtmlPreviewT
   stream: true,
 });
 
+const WsExternalBrowserBindThreadRpc = Rpc.make(WS_METHODS.externalBrowserBindThread, {
+  payload: ExternalBrowserBindThreadInput,
+  error: Schema.Union([ExternalBrowserHostNotConnectedError, EnvironmentAuthorizationError]),
+});
+
+const WsExternalBrowserResolveOriginApprovalRpc = Rpc.make(
+  WS_METHODS.externalBrowserResolveOriginApproval,
+  {
+    payload: ExternalBrowserResolveOriginApprovalInput,
+    error: Schema.Union([ExternalBrowserHostNotConnectedError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsExternalBrowserInstallRpc = Rpc.make(WS_METHODS.externalBrowserInstall, {
+  payload: ExternalBrowserInstallInput,
+  success: ExternalBrowserInstallResult,
+  error: Schema.Union([ExternalBrowserInstallError, EnvironmentAuthorizationError]),
+});
+
+const WsSubscribeExternalBrowserEventsRpc = Rpc.make(WS_METHODS.subscribeExternalBrowserEvents, {
+  payload: Schema.Struct({}),
+  success: ExternalBrowserEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsPreviewStopLocalServerRpc = Rpc.make(WS_METHODS.previewStopLocalServer, {
   payload: PreviewStopLocalServerInput,
   error: Schema.Union([PreviewStopLocalServerError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerStatusRpc = Rpc.make(WS_METHODS.computerStatus, {
+  payload: Schema.Struct({}),
+  success: ComputerStateSnapshot,
+  error: Schema.Union([ComputerControlError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerInstallRpc = Rpc.make(WS_METHODS.computerInstall, {
+  payload: ComputerInstallInput,
+  success: CuaHostStatus,
+  error: Schema.Union([ComputerControlError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerListAppsRpc = Rpc.make(WS_METHODS.computerListApps, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(CuaApplication),
+  error: Schema.Union([ComputerControlError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerControlRpc = Rpc.make(WS_METHODS.computerControl, {
+  payload: ComputerControlInput,
+  success: ComputerStateSnapshot,
+  error: Schema.Union([ComputerControlError, EnvironmentAuthorizationError]),
+});
+
+const WsComputerResolveApprovalRpc = Rpc.make(WS_METHODS.computerResolveApproval, {
+  payload: ComputerResolveApprovalInput,
+  error: Schema.Union([ComputerControlError, EnvironmentAuthorizationError]),
+});
+
+const WsSubscribeComputerEventsRpc = Rpc.make(WS_METHODS.subscribeComputerEvents, {
+  payload: Schema.Struct({}),
+  success: ComputerEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsSurfaceGrantRpc = Rpc.make(WS_METHODS.surfaceGrant, {
+  payload: SurfaceGrantInput,
+  success: SurfaceGrant,
+  error: Schema.Union([SurfaceError, EnvironmentAuthorizationError]),
+});
+
+const WsSurfaceRevokeGrantRpc = Rpc.make(WS_METHODS.surfaceRevokeGrant, {
+  payload: SurfaceRevokeGrantInput,
+  error: Schema.Union([SurfaceError, EnvironmentAuthorizationError]),
 });
 
 const WsSubscribeDiscoveredLocalServersRpc = Rpc.make(WS_METHODS.subscribeDiscoveredLocalServers, {
@@ -3148,6 +3259,18 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribePreviewEventsRpc,
   WsSubscribeHtmlPreviewThemeRpc,
   WsPreviewStopLocalServerRpc,
+  WsExternalBrowserBindThreadRpc,
+  WsExternalBrowserResolveOriginApprovalRpc,
+  WsExternalBrowserInstallRpc,
+  WsSubscribeExternalBrowserEventsRpc,
+  WsComputerStatusRpc,
+  WsComputerInstallRpc,
+  WsComputerListAppsRpc,
+  WsComputerControlRpc,
+  WsComputerResolveApprovalRpc,
+  WsSubscribeComputerEventsRpc,
+  WsSurfaceGrantRpc,
+  WsSurfaceRevokeGrantRpc,
   WsSubscribeDiscoveredLocalServersRpc,
   WsDeviceConfigureRpc,
   WsDeviceListRpc,

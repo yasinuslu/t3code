@@ -31,6 +31,7 @@ export type SettingsPath =
   | "/settings/tools"
   | "/settings/threads"
   | "/settings/browser"
+  | "/settings/computer"
   | "/settings/devices"
   | "/settings/scheduled-tasks"
   | "/settings/source-control"
@@ -115,6 +116,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
+  "/settings/computer": msg("Computer"),
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/tools": msg("Tools"),
@@ -133,6 +135,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
 /** Sidebar labels; an entry of its own lets a translator shorten one below its page title. */
 export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string | Msg>> = {
   ...SETTINGS_SECTION_LABELS,
+  "/settings/computer": msg({ context: "settings navigation item" })`Control`,
   "/settings/source-control": msg({ context: "settings navigation item" })`Source control & issues`,
   "/settings/access": msg({ context: "settings navigation item" })`Sharing & access`,
 };
@@ -164,8 +167,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/providers",
       "/settings/tools",
       "/settings/threads",
-      "/settings/browser",
-      "/settings/devices",
+      "/settings/computer",
       "/settings/scheduled-tasks",
     ],
   },
@@ -1464,6 +1466,22 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("allow disable enable open drive preview tools sessions project override")],
   },
   {
+    id: "prefer-external-browser",
+    title: msg("Prefer your own browser"),
+    to: "/settings/browser",
+    scope: "environment",
+    searchTerms: [msg("external chrome firefox safari extension agent tabs default preview")],
+  },
+  {
+    id: "external-browser-connect",
+    title: msg("Connect your browser"),
+    to: "/settings/browser",
+    searchTerms: [
+      msg("external chrome chromium edge brave arc firefox zen safari extension install pair"),
+      msg("pairing link connected browsers revoke"),
+    ],
+  },
+  {
     id: "device-sources",
     title: msg("Device sources"),
     to: "/settings/devices",
@@ -1479,6 +1497,42 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/devices",
     targetId: "devices",
     searchTerms: [msg("allow simulator emulator ios android drive tools sessions")],
+  },
+  {
+    id: "computer-enable",
+    title: msg("Enable Computer Use"),
+    to: "/settings/computer",
+    targetId: "computer-enable",
+    scope: "environment",
+    searchTerms: [msg("computer use cua desktop native apps automatic install driver")],
+  },
+  {
+    id: "computer-default-profile",
+    title: msg("Default permission profile"),
+    to: "/settings/computer",
+    targetId: "computer-default-profile",
+    scope: "environment",
+    searchTerms: [
+      msg("preset pre-approve system wide watch click type full control ask computer use"),
+    ],
+  },
+  {
+    id: "computer-remote-control",
+    title: msg("Allow linked environments"),
+    to: "/settings/computer",
+    targetId: "computer-remote-control",
+    scope: "environment",
+    searchTerms: [msg("remote computer control peer link tailscale t3 connect")],
+  },
+  {
+    id: "computer-macos-permissions",
+    title: msg("macOS permissions"),
+    to: "/settings/computer",
+    targetId: "computer-macos-permissions",
+    scope: "environment",
+    macOnly: true,
+    desktopOnly: true,
+    searchTerms: [msg("screen recording accessibility tcc permission helper")],
   },
   {
     id: "device-hub",
@@ -1893,6 +1947,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/providers": null,
   "/settings/threads": null,
   "/settings/browser": null,
+  "/settings/computer": null,
   "/settings/devices": null,
   "/settings/source-control": "environment-defaults",
   "/settings/worktrees": "project-defaults",
