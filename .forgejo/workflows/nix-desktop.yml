@@ -31,7 +31,9 @@ env:
 
 jobs:
   build:
-    runs-on: nix
+    # Only nika has this label. The other `nix` runner (cpx42) is capped at 5 GB and stops during
+    # the web build, so whether main shipped depended on which runner took the job.
+    runs-on: nix-gpu
     timeout-minutes: 120
     env:
       # A pull_request run builds the PR head, which the mirror has already pushed to GitHub.
