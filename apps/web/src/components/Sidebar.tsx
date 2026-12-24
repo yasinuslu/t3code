@@ -1260,27 +1260,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // loaded. The stored keys are left alone, so the scope returns with its project.
   // An archived project's scope reads as all projects, matching the menu.
   const scopeGroups = pickableProjectGroups(projectGroups);
-  const {
-    projectScopeKeys: chosenProjectScopeKeys,
-    projectGroups: chosenProjectGroups,
-    scopedProjectKeys: projectScopeProjectKeys,
-  } = resolveSidebarProjectScope({
-    groups: projectGroups,
-    keys: persistedProjectScopeKeys,
-    settings: projectGroupingSettings,
-    canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
-  });
-  // Without a project scope, a space other than All still limits the list to its projects.
-  const chosenScopeProjectKeys =
-    projectScopeProjectKeys !== null || activeSpaceId === ALL_SPACE_ID
-      ? projectScopeProjectKeys
-      : new Set(
-          projectGroups.flatMap((project) =>
-            project.memberProjectRefs.map(
-              (projectRef) => `${projectRef.environmentId}:${projectRef.projectId}`,
-            ),
+  const resolveProjectScope = (keys: readonly string[]) => {
+    const scope = resolveSidebarProjectScope({
+      groups: projectGroups,
+      keys,
+      settings: projectGroupingSettings,
+      canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
+    });
+    if (scope.scopedProjectKeys !== null || activeSpaceId === ALL_SPACE_ID) return scope;
+    // Without a project scope, a space other than All still limits the list to its projects.
+    return {
+      ...scope,
+      scopedProjectKeys: new Set(
+        projectGroups.flatMap((project) =>
+          project.memberProjectRefs.map(
+            (projectRef) => `${projectRef.environmentId}:${projectRef.projectId}`,
           ),
-        );
+        ),
+      ),
+    };
+  };
+  const chosenProjectScope = resolveProjectScope(persistedProjectScopeKeys);
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
@@ -1314,12 +1314,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route
   // already lists the row; the active row's ref callback scrolls to it.
-  const { widensScope: revealWidensScope } = resolveSidebarRouteReveal({
+  const { hiddenThread: revealHiddenThread } = resolveSidebarRouteReveal({
     reveal: routeReveal,
     routeKey: routeRevealKey,
     routeKeyInPlace,
     isSearching: !showThreadList,
-    scopedProjectKeys: chosenScopeProjectKeys,
+    scopedProjectKeys: chosenProjectScope.scopedProjectKeys,
     delegatedUnderParent,
     // An unsent draft's key names no thread, so it never scans the list.
     findThread: (key) =>
@@ -1327,7 +1327,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? threads.find((candidate) => threadShellKey(candidate) === key)
         : undefined,
   });
-  const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
+  const listsRevealedThread = (group: (typeof projectGroups)[number]) =>
+    revealHiddenThread !== null &&
+    group.memberProjectRefs.some(
+      (ref) =>
+        ref.environmentId === revealHiddenThread.environmentId &&
+        ref.projectId === revealHiddenThread.projectId,
+    );
+  const revealProjectGroup = scopeGroups.find(listsRevealedThread);
+  // useSidebarSpaces moves the sidebar to the thread's own space first; that space's project
+  // scope is the one to widen, not this one's.
+  const revealOutsideSpace =
+    activeSpaceId !== ALL_SPACE_ID && !projectGroups.some(listsRevealedThread);
+  // A thread of an archived or missing project has no scope to add, so all projects show.
+  const widenedProjectScopeKeys =
+    revealHiddenThread === null || revealOutsideSpace
+      ? null
+      : revealProjectGroup === undefined
+        ? []
+        : [...persistedProjectScopeKeys, revealProjectGroup.projectKey];
+  const {
+    projectScopeKeys,
+    projectGroups: scopedProjectGroups,
+    scopedProjectKeys,
+  } = widenedProjectScopeKeys === null
+    ? chosenProjectScope
+    : resolveProjectScope(widenedProjectScopeKeys);
   const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
     const keys = filterSidebarProjectScopeKeysByEnvironment({
@@ -1365,10 +1390,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // navigation handler can make the write.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes a route reveal's widened project scope back to the persisted sidebar scope and clears selection
   useEffect(() => {
-    if (!revealWidensScope) return;
+    if (widenedProjectScopeKeys === null) return;
     clearSelection();
-    setPersistedProjectScopeKeys([]);
-  }, [clearSelection, revealWidensScope, setPersistedProjectScopeKeys]);
+    setPersistedProjectScopeKeys(widenedProjectScopeKeys);
+  }, [clearSelection, widenedProjectScopeKeys, setPersistedProjectScopeKeys]);
   const revealActiveRow = useActiveRowReveal(routeReveal, routeRevealKey, routeKeyInPlace);
   const [departingThreadKey, setDepartingThreadKey] = useState<string | null>(null);
   if (departingThreadKey !== null && departingThreadKey !== routeThreadKey) {
@@ -1379,9 +1404,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(allProjectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
-  const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
