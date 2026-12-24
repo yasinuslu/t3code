@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
-import { formatCleanAppName, type ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
-import { MonitorIcon, PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
+import { PanelRightIcon, PictureInPicture2, XIcon, MonitorIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -46,11 +46,7 @@ import {
 } from "~/previewMiniPlayerStore";
 import { whenPreviewTabKnown } from "~/previewStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { useComputerThreadSummary } from "~/state/computer";
 import { useDeviceState } from "~/state/device";
-
-import { useComputerMediaStream } from "../computer/useComputerMediaStream";
-import { NativeAppIcon } from "../NativeAppChip";
 
 import { deviceStreamScreenAtom } from "../device/deviceStreamScreen";
 import { DeviceStreamView } from "../device/DeviceStreamView";
@@ -70,14 +66,18 @@ import {
   resolveDeviceMiniPlayerSourceSize,
 } from "./previewMiniPlayerLayout";
 import {
-  COMPUTER_DEFAULT_SOURCE_SIZE,
   miniPlayerDeviceViewId,
   streamedSourceKey,
   useBrowserMiniPlayerSource,
   useHeldSourceSize,
   useStreamedSourceSize,
+  COMPUTER_DEFAULT_SOURCE_SIZE,
 } from "./threadPreviewMiniPlayerState";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { NativeAppIcon } from "../NativeAppChip";
+import { useComputerMediaStream } from "../computer/useComputerMediaStream";
+import { formatCleanAppName } from "@t3tools/contracts/computer";
+import { useComputerThreadSummary } from "~/state/computer";
 
 interface Props {
   readonly threadRef: ScopedThreadRef;

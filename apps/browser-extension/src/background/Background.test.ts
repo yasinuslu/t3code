@@ -1,13 +1,5 @@
 import { assert, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import {
-  AuthAccessTokenType,
-  EnvironmentId,
-  EXTERNAL_BROWSER_PROTOCOL_VERSION,
-  EXTERNAL_BROWSER_WS_ROUTE,
-  ExternalBrowserWsClientMessage,
-  type ExternalBrowserWsServerMessage,
-} from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -21,7 +13,6 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as Socket from "effect/socket/Socket";
-import { TestClock } from "effect/testing";
 
 import { PopupRpcs, type PopupSnapshot } from "../shared/PopupRpc.ts";
 import * as Background from "./Background.ts";
@@ -32,6 +23,15 @@ import { pageShim } from "./pageShim.ts";
 import * as Storage from "./Storage.ts";
 import type { HudCommand } from "./pageHud.ts";
 import { type MessageSender, PageMessages, WebExtension } from "./WebExtension.ts";
+import { AuthAccessTokenType } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  EXTERNAL_BROWSER_PROTOCOL_VERSION,
+  EXTERNAL_BROWSER_WS_ROUTE,
+  ExternalBrowserWsClientMessage,
+  type ExternalBrowserWsServerMessage,
+} from "@t3tools/contracts/externalBrowser";
+import * as TestClock from "effect/testing/TestClock";
 
 const SERVER = "http://127.0.0.1:3773";
 const PAIRING_LINK = `${SERVER}/pair#token=pair-secret`;

@@ -12,7 +12,7 @@ import * as NodePath from "node:path";
 import type {
   OrchestrationV2GetBackgroundTaskOutputResult,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 /** Enough to read a long build log's ending; the view polls this while the task runs. */
 export const BACKGROUND_TASK_OUTPUT_TAIL_BYTES = 64 * 1024;

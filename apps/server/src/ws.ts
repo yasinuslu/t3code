@@ -1,11 +1,136 @@
 import {
-  AgentToolsListError,
-  ComputerControlError,
-  ExternalBrowserHostNotConnectedError,
+  AcpRegistryOperationError,
+  type AcpRegistryDisableProviderInput,
+  type AcpRegistryListProvidersInput,
+  type AcpRegistrySetProviderInput,
+} from "@t3tools/contracts/acpRegistry";
+import { AgentToolsListError } from "@t3tools/contracts/agentTools";
+import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
+import {
+  AssetWorkspaceContextNotFoundError,
+  AssetWorkspaceContextResolutionError,
+  SOURCE_CONTROL_MEDIA_ASSET,
+} from "@t3tools/contracts/assets";
+import {
+  authScopeResponse,
+  AuthAccessStreamError,
+  AuthOrchestrationOperateScope,
+  AuthTerminalOperateScope,
+  AuthProvidersManageScope,
+  AuthSettingsWriteScope,
+  EnvironmentAuthorizationError,
+  type AuthAccessStreamEvent,
+  type AuthEnvironmentScope,
+} from "@t3tools/contracts/auth";
+import {
+  CommandId,
+  AuthSessionId,
+  ClientConnectionMethod,
+  ClientDeviceType,
+  ClientOs,
+  ClientSurface,
+  ClientWebDeployment,
+  RpcClientId,
+  ThreadId,
+  type MessageId,
+  ProjectId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
+  ChatAttachmentId,
+  PersistChatAttachmentsError,
+} from "@t3tools/contracts/chatAttachment";
+import {
+  OrchestrationGetFullThreadDiffError,
+  OrchestrationGetTurnDiffError,
+} from "@t3tools/contracts/checkpointDiff";
+import type { EditorId, FileManagerRevealKind } from "@t3tools/contracts/editor";
+import {
+  type ExecutionEnvironmentCapabilities,
+  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+  CLIENT_CAPABILITIES_QUERY_PARAM,
+  HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
+  SETTINGS_SECRET_REFERENCES_CAPABILITY,
+  ORCHESTRATION_PROTOCOL_VERSION,
+  CLIENT_PROFILE_QUERY_PARAM,
+} from "@t3tools/contracts/environment";
+import { type FilesystemBrowseFailure, FilesystemBrowseError } from "@t3tools/contracts/filesystem";
+import {
   GitCommandError,
-  OrchestrationDispatchCommandError,
-  SurfaceError,
-} from "@t3tools/contracts";
+  type GitActionProgressEvent,
+  type GitManagerServiceError,
+  type GitRunStackedActionInput,
+  type GitRunStackedActionResult,
+} from "@t3tools/contracts/git";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { OrchestrationDispatchCommandError } from "@t3tools/contracts/orchestrationDispatch";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import {
+  type OrchestrationV2Command,
+  type OrchestrationV2SearchThreadInput,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2GetArchivedShellSnapshotInput,
+  type OrchestrationV2ShellSnapshot,
+  type OrchestrationV2ShellStreamItem,
+  type OrchestrationV2ThreadStreamItem,
+  OrchestrationV2SearchThreadError,
+  ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2DispatchCommandError,
+  OrchestrationV2GetShellSnapshotError,
+  OrchestrationV2GetThreadProjectionError,
+  OrchestrationV2ThreadLaunchError,
+  OrchestrationV2CommandOutputError,
+  OrchestrationV2GetNativeChildWorkError,
+} from "@t3tools/contracts/orchestrationV2";
+import type { DiscoveredLocalServerList } from "@t3tools/contracts/preview";
+import {
+  type ProjectEntriesFailure,
+  type ProjectFileFailure,
+  type ProjectFileOperation,
+  type ProjectMutation,
+  ProjectListEntriesError,
+  ProjectReadFileError,
+  ProjectSearchContentsError,
+  ProjectSearchEntriesError,
+  ProjectWriteFileError,
+  ProjectMutationError,
+} from "@t3tools/contracts/project";
+import { ProviderUploadFeedbackError, ProviderMcpSignInError } from "@t3tools/contracts/provider";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import type { UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
+import type { PullRequestRef, PullRequestListInput } from "@t3tools/contracts/pullRequest";
+import {
+  RelayClientInstallFailedError,
+  type RelayClientInstallProgressEvent,
+} from "@t3tools/contracts/relayClient";
+import { type RpcScopeAuthorization, WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+import type { ScheduledTaskListResult } from "@t3tools/contracts/scheduledTask";
+import {
+  type CompactServerConfig,
+  type ServerConfig as ClientServerConfig,
+  type ServerConfigStreamEvent,
+  type ServerDirectEndpoint,
+  type ServerTelemetryStatus,
+  type ServerLifecycleStreamEvent,
+  type ServerProvider,
+  compactProviderModelCapabilities,
+  serverConfigSnapshotDigest,
+  serverConfigSnapshotUnchangedEvent,
+  serverProviderCheckStamps,
+  serverProviderDeltas,
+  usageLimitSourceCheckStamps,
+} from "@t3tools/contracts/server";
+import {
+  CLIENT_LABS_SETTING_KEYS,
+  SERVER_SETTINGS_DEFAULTS_DIGEST,
+  diffServerSettingsWire,
+  encodeSparseServerSettings,
+  type ServerSettings as ContractServerSettings,
+} from "@t3tools/contracts/settings";
+import type { TerminalMetadataStreamEvent } from "@t3tools/contracts/terminal";
+import { OrchestrationSearchThreadsError } from "@t3tools/contracts/threadSearch";
+import { WorkflowRequestError } from "@t3tools/contracts/workflow";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
@@ -45,130 +170,13 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
-import {
-  AcpRegistryOperationError,
-  CommandId,
-  authScopeResponse,
-  AuthAccessStreamError,
-  type AuthAccessStreamEvent,
-  AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
-  AuthProvidersManageScope,
-  AuthSettingsWriteScope,
-  type AuthEnvironmentScope,
-  ProviderDriverKind,
-  type RpcScopeAuthorization,
-  type ScheduledTaskListResult,
-  type HomeWidgetListResult,
-  WorkflowRequestError,
-  AuthSessionId,
-  ClientConnectionMethod,
-  ClientDeviceType,
-  ClientOs,
-  CLIENT_LABS_SETTING_KEYS,
-  ClientSurface,
-  ClientWebDeployment,
-  type DiscoveredLocalServerList,
-  type EditorId,
-  type ExecutionEnvironmentCapabilities,
-  type FileManagerRevealKind,
-  type OrchestrationV2Command,
-  type GitActionProgressEvent,
-  type GitManagerServiceError,
-  type GitRunStackedActionInput,
-  type GitRunStackedActionResult,
-  type MessageId,
-  type AcpRegistryDisableProviderInput,
-  type AcpRegistryListProvidersInput,
-  type AcpRegistrySetProviderInput,
-  OrchestrationGetFullThreadDiffError,
-  OrchestrationSearchThreadsError,
-  OrchestrationV2SearchThreadError,
-  type OrchestrationV2SearchThreadInput,
-  type OrchestrationV2ThreadProjection,
-  OrchestrationGetTurnDiffError,
-  ORCHESTRATION_V2_WS_METHODS,
-  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
-  CLIENT_PROFILE_QUERY_PARAM,
-  CLIENT_CAPABILITIES_QUERY_PARAM,
-  HTTP_USAGE_LIMIT_SOURCES_CAPABILITY,
-  SETTINGS_SECRET_REFERENCES_CAPABILITY,
-  ORCHESTRATION_PROTOCOL_VERSION,
-  OrchestrationV2CommandOutputError,
-  PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
-  OrchestrationV2DispatchCommandError,
-  OrchestrationV2GetShellSnapshotError,
-  OrchestrationV2GetNativeChildWorkError,
-  OrchestrationV2GetThreadProjectionError,
-  OrchestrationV2ThreadLaunchError,
-  type OrchestrationProjectShell,
-  type PullRequestListInput,
-  type OrchestrationV2GetArchivedShellSnapshotInput,
-  type OrchestrationV2ShellSnapshot,
-  type OrchestrationV2ShellStreamItem,
-  type OrchestrationV2ThreadStreamItem,
-  type ApplicationStoredEvent,
-  type ProjectEntriesFailure,
-  type ProjectFileFailure,
-  type ProjectFileOperation,
-  type ProjectMutation,
-  ProjectListEntriesError,
-  ProjectReadFileError,
-  ProjectSearchContentsError,
-  ProjectSearchEntriesError,
-  ProjectWriteFileError,
-  ProjectMutationError,
-  ProviderUploadFeedbackError,
-  ProviderSetupError,
-  RelayClientInstallFailedError,
-  type RelayClientInstallProgressEvent,
-  type CompactServerConfig,
-  type ResolvedKeybindingsConfig,
-  SERVER_SETTINGS_DEFAULTS_DIGEST,
-  type ServerConfig as ClientServerConfig,
-  type ServerConfigStreamEvent,
-  type ServerDirectEndpoint,
-  type ServerTelemetryStatus,
-  type ServerLifecycleStreamEvent,
-  type ServerProvider,
-  type ServerSettings as ContractServerSettings,
-  compactProviderModelCapabilities,
-  diffServerSettingsWire,
-  encodeSparseServerSettings,
-  serverConfigSnapshotDigest,
-  serverConfigSnapshotUnchangedEvent,
-  serverProviderCheckStamps,
-  serverProviderDeltas,
-  type UsageLimitSourceSnapshot,
-  usageLimitSourceCheckStamps,
-  type FilesystemBrowseFailure,
-  FilesystemBrowseError,
-  AssetWorkspaceContextNotFoundError,
-  AssetWorkspaceContextResolutionError,
-  SOURCE_CONTROL_MEDIA_ASSET,
-  ChatAttachmentId,
-  PersistChatAttachmentsError,
-  RpcClientId,
-  EnvironmentAuthorizationError,
-  ProjectId,
-  ThreadId,
-  ThreadPreviewEnvironmentError,
-  type TerminalMetadataStreamEvent,
-  type PullRequestRef,
-  WS_METHODS,
-  WsRpcGroup,
-  ProviderMcpSignInError,
-  AgentFeedbackRequestError,
-  SecretRequestError,
-  ThreadHandoffError,
-} from "@t3tools/contracts";
-import {
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerRespondable,
-  HttpServerResponse,
-} from "effect/http";
-import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as RpcServer from "effect/rpc/RpcServer";
 
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
@@ -182,7 +190,6 @@ import * as ThreadManagementService from "./orchestration-v2/ThreadManagementSer
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
-import * as ContextBreakdownRequests from "./contextBreakdown/ContextBreakdownRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
@@ -269,9 +276,6 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import { makeProfileSurfaceFilter } from "./workspace/profileSurfaceFilter.ts";
-import * as ProfileVisibility from "./workspace/ProfileVisibility.ts";
-import { readForkFeature } from "./forkFeatures.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
@@ -282,10 +286,6 @@ import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
-import * as ExternalBrowserGateway from "./preview/ExternalBrowserGateway.ts";
-import * as ExternalBrowserInstaller from "./preview/ExternalBrowserInstaller.ts";
-import * as ComputerControlService from "./computer/ComputerControlService.ts";
-import * as SurfacePolicy from "./surface/SurfacePolicy.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
 import {
@@ -296,12 +296,7 @@ import {
 import { parseBase64DataUrl } from "./imageMime.ts";
 import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/AttachmentUpload.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
-import * as PreviewLinkStatus from "./preview/PreviewLinkStatus.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
-import { resolveCodeProfiles } from "./workspace/CodeProfiles.ts";
-import * as BrainstormService from "./brainstorm/BrainstormService.ts";
-import * as PreviewEnvironmentService from "./previewEnvironment/PreviewEnvironmentService.ts";
-import { readElementsLibrary } from "./elements/ElementsLibrary.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
@@ -386,6 +381,27 @@ import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import { requestUrl } from "./requestUrl.ts";
+import * as BrainstormService from "./brainstorm/BrainstormService.ts";
+import * as ComputerControlService from "./computer/ComputerControlService.ts";
+import * as ContextBreakdownRequests from "./contextBreakdown/ContextBreakdownRequests.ts";
+import { readElementsLibrary } from "./elements/ElementsLibrary.ts";
+import { readForkFeature } from "./forkFeatures.ts";
+import * as ExternalBrowserGateway from "./preview/ExternalBrowserGateway.ts";
+import * as ExternalBrowserInstaller from "./preview/ExternalBrowserInstaller.ts";
+import * as PreviewLinkStatus from "./preview/PreviewLinkStatus.ts";
+import * as PreviewEnvironmentService from "./previewEnvironment/PreviewEnvironmentService.ts";
+import * as SurfacePolicy from "./surface/SurfacePolicy.ts";
+import { resolveCodeProfiles } from "./workspace/CodeProfiles.ts";
+import * as ProfileVisibility from "./workspace/ProfileVisibility.ts";
+import { makeProfileSurfaceFilter } from "./workspace/profileSurfaceFilter.ts";
+import { AgentFeedbackRequestError } from "@t3tools/contracts/agentFeedback";
+import { ComputerControlError } from "@t3tools/contracts/computer";
+import { ExternalBrowserHostNotConnectedError } from "@t3tools/contracts/externalBrowser";
+import type { HomeWidgetListResult } from "@t3tools/contracts/homeWidget";
+import { ThreadHandoffError } from "@t3tools/contracts/peerLink";
+import { SecretRequestError } from "@t3tools/contracts/secretRequest";
+import { SurfaceError } from "@t3tools/contracts/surface";
+import { ThreadPreviewEnvironmentError } from "@t3tools/contracts/threadPreviewEnvironment";
 
 const CONFIG_DISCOVERY_TIMEOUT = Duration.seconds(5);
 const isProviderUploadFeedbackError = Schema.is(ProviderUploadFeedbackError);

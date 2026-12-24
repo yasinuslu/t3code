@@ -1,10 +1,8 @@
-import * as NodeOS from "node:os";
-
 import type {
-  ClaudeSettings,
-  ProviderConfigDir,
   ProviderInstanceEnvironment,
-} from "@t3tools/contracts";
+  ProviderConfigDir,
+} from "@t3tools/contracts/providerInstance";
+import type { ClaudeSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -14,11 +12,12 @@ import {
   mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
-import { abbreviateHomePath, expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { expandHomePath, abbreviateHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { parseGitfileTarget } from "../../project/worktreeContainer.ts";
 import { readClaudeSettingsEnv } from "./ClaudeSkills.ts";
+import * as NodeOS from "node:os";
 
 const quotePath = Schema.encodeSync(Schema.fromJsonString(Schema.String));
 

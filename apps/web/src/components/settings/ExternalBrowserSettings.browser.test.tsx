@@ -1,9 +1,3 @@
-import {
-  type BrowserImportSource,
-  EnvironmentId,
-  type ExternalBrowserHostSummary,
-  type ExternalBrowserOfflineHost,
-} from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -15,6 +9,12 @@ import {
   YourBrowsersView,
 } from "./ExternalBrowserSettings";
 import { groupBrowsers, type PairingEnvironment } from "./PairBrowserDialog";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
+import type {
+  ExternalBrowserHostSummary,
+  ExternalBrowserOfflineHost,
+} from "@t3tools/contracts/externalBrowser";
 
 describe("ExternalBrowserInstallMenuView", () => {
   it("gives a remote environment a command to run on the browser's machine", async () => {

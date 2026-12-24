@@ -25,7 +25,6 @@ import {
   sourceControlClients,
   type ReferenceAutolink,
 } from "@t3tools/client-runtime/source-control-clients";
-import { SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts";
 import { assetUrlStateFromResult } from "@t3tools/client-runtime/state/assets";
 import { assetEnvironment } from "../../state/assets";
 import { usePreparedConnection } from "../../state/session";
@@ -51,6 +50,7 @@ import type {
   MarkdownImageSourceResolver,
 } from "../../native/SelectableMarkdownText";
 import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdownText.types";
+import { SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts/assets";
 
 const AutolinksContext = createContext<((text: string) => ReadonlyArray<ReferenceAutolink>) | null>(
   null,

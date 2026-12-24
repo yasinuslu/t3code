@@ -1,10 +1,4 @@
 import { connectSurfaceMediaStream } from "@t3tools/client-runtime/surface/surfaceMediaStream";
-import {
-  externalBrowserStreamId,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  type SurfaceMediaStatus,
-} from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -19,6 +13,10 @@ import {
 } from "~/state/surfaceMedia";
 
 import { useExternalBrowserThread } from "./ExternalBrowserApprovals";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { externalBrowserStreamId } from "@t3tools/contracts/externalBrowser";
+import type { SurfaceMediaStatus } from "@t3tools/contracts/surface";
 
 type LiveState = SurfaceMediaStatus["state"] | "connecting";
 

@@ -6,7 +6,6 @@
  * `t3-send`, which becomes the user's next message on the thread.
  */
 import { formatComponentAnswer, parseComponentAnswer } from "@t3tools/client-runtime/user-message";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { BlocksIcon, CheckIcon, TriangleAlertIcon } from "lucide-react";
 import {
   Component,
@@ -33,6 +32,8 @@ import { elementPlainText, elementQuestion, localImageRefs } from "./elementProp
 import { useElementsLibrary } from "./library";
 import { PortalHost } from "./PortalHost";
 import { type PortalRequest, parsePortalRequest } from "./portalLogic";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 /**
  * Where a component answers when it is not inside a thread's messages (a Grow page). It gets the

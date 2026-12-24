@@ -1,13 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  type ComputerEvent,
-  type ComputerStateSnapshot,
-  type ExternalBrowserEvent,
-  ThreadId,
-} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import { makeProfileSurfaceFilter } from "./profileSurfaceFilter.ts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ComputerEvent, ComputerStateSnapshot } from "@t3tools/contracts/computer";
+import type { ExternalBrowserEvent } from "@t3tools/contracts/externalBrowser";
 
 const mine = ThreadId.make("thread-mine");
 const other = ThreadId.make("thread-other");

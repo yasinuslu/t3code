@@ -1,4 +1,3 @@
-import { DesktopMacPermissionStatesSchema } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -8,6 +7,7 @@ import * as DesktopCuaDriver from "../../cua/DesktopCuaDriver.ts";
 import { readMacPermissionStates } from "../../permissions/macPermissionStatus.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
+import { DesktopMacPermissionStatesSchema } from "@t3tools/contracts/ipc";
 
 /** Permission onboarding calls this once grants exist, so a driver that started before them is replaced. */
 export const restartCuaDriver = DesktopIpc.makeIpcMethod({

@@ -7,12 +7,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Digest from "effect/crypto/Digest";
 import * as Hex from "effect/encoding/Hex";
 import * as NodeZlib from "node:zlib";
 
 import * as CuaDriverInstallation from "./CuaDriverInstallation.ts";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 /** A stored ZIP with the Windows release's flat layout. */
 const makeZip = (entries: ReadonlyArray<{ readonly name: string; readonly data: string }>) => {

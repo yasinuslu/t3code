@@ -20,21 +20,23 @@ import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
-import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import {
-  AuthSessionId,
-  ComputerControlError,
-  DeviceToolError,
-  managedCapabilityDenial,
-  OrchestratorMcpFailure,
-  PreviewAutomationError,
-  ProviderInteractionMode,
-  type RunId,
-  RuntimeMode,
-  OrchestrationV2LinkedSender,
-  ThreadId,
-} from "@t3tools/contracts";
+import * as AiError from "effect/ai/AiError";
+import * as McpProtocol from "effect/ai/McpProtocol";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { AuthSessionId, ThreadId, type RunId } from "@t3tools/contracts/baseSchemas";
+import { DeviceToolError } from "@t3tools/contracts/device";
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { PreviewAutomationError } from "@t3tools/contracts/previewAutomation";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as PendingUploadOwners from "../assets/PendingUploadOwners.ts";
@@ -74,8 +76,8 @@ import {
 } from "@t3tools/shared/toolOutput";
 import {
   resolveT3McpToolId,
-  type T3ComputerToolId,
   type T3McpToolId,
+  type T3ComputerToolId,
 } from "@t3tools/shared/t3McpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
@@ -105,7 +107,6 @@ import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
-import { runPromptOrigin } from "./runOrigin.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
@@ -131,15 +132,6 @@ import {
   DeviceScreenshotToolkit,
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
-import * as ComputerControlService from "../computer/ComputerControlService.ts";
-import * as ExternalBrowserGateway from "../preview/ExternalBrowserGateway.ts";
-import * as ComputerHandlers from "./toolkits/computer/handlers.ts";
-import {
-  ComputerActTool,
-  ComputerImageToolkit,
-  ComputerSnapshotTool,
-  ComputerStandardToolkit,
-} from "./toolkits/computer/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
@@ -147,6 +139,17 @@ import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolki
 import { MCP_HTTP_PATH } from "../httpCors.ts";
 import { requestUrl } from "../requestUrl.ts";
 import { routineSpan } from "@t3tools/shared/observability";
+import * as ComputerControlService from "../computer/ComputerControlService.ts";
+import * as ExternalBrowserGateway from "../preview/ExternalBrowserGateway.ts";
+import { runPromptOrigin } from "./runOrigin.ts";
+import * as ComputerHandlers from "./toolkits/computer/handlers.ts";
+import {
+  ComputerActTool,
+  ComputerImageToolkit,
+  ComputerSnapshotTool,
+  ComputerStandardToolkit,
+} from "./toolkits/computer/tools.ts";
+import { ComputerControlError } from "@t3tools/contracts/computer";
 
 const mcpResourceMetadataUrl = (request: HttpServerRequest.HttpServerRequest) =>
   requestUrl(request).pipe(

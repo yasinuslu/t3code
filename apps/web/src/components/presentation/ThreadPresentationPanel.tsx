@@ -1,4 +1,3 @@
-import { type ScopedThreadRef } from "@t3tools/contracts";
 import { PresentationIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -17,6 +16,7 @@ import {
   usePresentationVersion,
   useSlides,
 } from "./PresentationSlides";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 /**
  * The thread's presentation as a right-panel tab: what its agent did, shown rather than told

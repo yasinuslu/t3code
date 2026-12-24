@@ -1,4 +1,3 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { PlayIcon, SquareIcon } from "lucide-react";
 
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
@@ -8,6 +7,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 /**
  * Starts or stops the thread's preview environment: the project's t3.json `preview` commands,

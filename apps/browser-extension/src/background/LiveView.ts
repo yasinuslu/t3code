@@ -1,4 +1,3 @@
-import type { EnvironmentId, ExternalBrowserWsClientMessage } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -6,6 +5,8 @@ import * as Option from "effect/Option";
 
 import { type LivePicture, PageEngine } from "./PageEngine.ts";
 import { withUser, WorkerState } from "./WorkerState.ts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExternalBrowserWsClientMessage } from "@t3tools/contracts/externalBrowser";
 
 type StreamStatus = Extract<ExternalBrowserWsClientMessage, { readonly type: "streamStatus" }>;
 

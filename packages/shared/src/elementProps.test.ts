@@ -1,7 +1,7 @@
-import type { ElementManifest } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import { elementBlocks, elementProblems, validateElementProps } from "./elementProps.ts";
+import type { ElementManifest } from "@t3tools/contracts/elements";
 
 const poll: ElementManifest = {
   tag: "t3-poll",

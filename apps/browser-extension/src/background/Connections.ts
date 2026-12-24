@@ -1,14 +1,3 @@
-import {
-  encodeExternalBrowserFrame,
-  type EnvironmentId,
-  EXTERNAL_BROWSER_MIN_PROTOCOL_VERSION,
-  EXTERNAL_BROWSER_OUTDATED_CLOSE_CODE,
-  EXTERNAL_BROWSER_PROTOCOL_VERSION,
-  ExternalBrowserWsClientMessage,
-  ExternalBrowserWsServerMessage,
-  type PreviewAutomationRequest,
-  type PreviewTabId,
-} from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -41,6 +30,17 @@ import {
   WorkerState,
 } from "./WorkerState.ts";
 import type { PopupConnection } from "../shared/PopupRpc.ts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  encodeExternalBrowserFrame,
+  EXTERNAL_BROWSER_MIN_PROTOCOL_VERSION,
+  EXTERNAL_BROWSER_OUTDATED_CLOSE_CODE,
+  EXTERNAL_BROWSER_PROTOCOL_VERSION,
+  ExternalBrowserWsClientMessage,
+  ExternalBrowserWsServerMessage,
+} from "@t3tools/contracts/externalBrowser";
+import type { PreviewTabId } from "@t3tools/contracts/preview";
+import type { PreviewAutomationRequest } from "@t3tools/contracts/previewAutomation";
 
 /** The environment closes a socket with this code once its session is revoked. */
 const REVOKED_CLOSE_CODE = 4401;

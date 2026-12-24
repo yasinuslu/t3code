@@ -1,9 +1,3 @@
-import {
-  OrchestratorMcpFailure,
-  type PreviewAutomationRecordingCheckpointStatus,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -17,6 +11,9 @@ import * as SurfaceProofRecorder from "../../../surface/SurfaceProofRecorder.ts"
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { ComputerImageToolkit, ComputerStandardToolkit, computerActRetryHint } from "./tools.ts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { PreviewAutomationRecordingCheckpointStatus } from "@t3tools/contracts/previewAutomation";
 
 const isInteractiveRun = Effect.fn("ComputerToolkit.isInteractiveRun")(
   function* (threadId: ThreadId, runId: RunId) {

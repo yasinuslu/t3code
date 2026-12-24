@@ -5,11 +5,11 @@
  * `T3CODE_ELEMENTS_LIBRARY`: `dist/t3-elements.js` defines the elements and `dist/manifest.json`
  * describes them. It is reread when the manifest changes, so new components need no restart.
  */
-import type { ElementManifest, ElementsLibraryState } from "@t3tools/contracts";
 import { validateElementProps } from "@t3tools/shared/elementProps";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import type { ElementManifest, ElementsLibraryState } from "@t3tools/contracts/elements";
 
 interface Loaded {
   readonly mtime: number;

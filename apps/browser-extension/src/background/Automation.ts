@@ -1,27 +1,3 @@
-import {
-  type EnvironmentId,
-  type ExternalBrowserOriginDecision,
-  type ExternalBrowserWsClientMessage,
-  PreviewAutomationClickInput,
-  PreviewAutomationDialogInput,
-  PreviewAutomationEvaluateInput,
-  PreviewAutomationHandoffInput,
-  PreviewAutomationHoverInput,
-  PreviewAutomationNavigateInput,
-  PreviewAutomationOpenInput,
-  type PreviewAutomationOperation,
-  PreviewAutomationPressInput,
-  type PreviewAutomationRequest,
-  PreviewAutomationResizeInput,
-  PreviewAutomationScrollInput,
-  PreviewAutomationSelectInput,
-  PreviewAutomationSetColorSchemeInput,
-  PreviewAutomationSnapshotInput,
-  PreviewAutomationTypeInput,
-  PreviewAutomationWaitForInput,
-  PreviewTabId,
-  type ThreadId,
-} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -76,6 +52,31 @@ import {
   withUser,
   WorkerState,
 } from "./WorkerState.ts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ExternalBrowserOriginDecision,
+  ExternalBrowserWsClientMessage,
+} from "@t3tools/contracts/externalBrowser";
+import { PreviewTabId } from "@t3tools/contracts/preview";
+import {
+  PreviewAutomationClickInput,
+  PreviewAutomationDialogInput,
+  PreviewAutomationEvaluateInput,
+  PreviewAutomationHandoffInput,
+  PreviewAutomationHoverInput,
+  PreviewAutomationNavigateInput,
+  PreviewAutomationOpenInput,
+  type PreviewAutomationOperation,
+  PreviewAutomationPressInput,
+  type PreviewAutomationRequest,
+  PreviewAutomationResizeInput,
+  PreviewAutomationScrollInput,
+  PreviewAutomationSelectInput,
+  PreviewAutomationSetColorSchemeInput,
+  PreviewAutomationSnapshotInput,
+  PreviewAutomationTypeInput,
+  PreviewAutomationWaitForInput,
+} from "@t3tools/contracts/previewAutomation";
 
 type Response = Extract<ExternalBrowserWsClientMessage, { readonly type: "response" }>;
 

@@ -1,5 +1,4 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectIconOverride } from "@t3tools/contracts";
 import { FolderIcon, PlusIcon } from "lucide-react";
 import type { IconName } from "lucide-react/dynamic";
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from "react";
@@ -33,6 +32,8 @@ import {
 import { Input } from "../ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { profileLockNow } from "../../profileLock";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectIconOverride } from "@t3tools/contracts/project";
 
 const DynamicIcon = lazy(() =>
   import("lucide-react/dynamic").then((module) => ({ default: module.DynamicIcon })),

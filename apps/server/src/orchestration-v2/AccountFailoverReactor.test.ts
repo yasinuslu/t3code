@@ -1,16 +1,3 @@
-import {
-  EventId,
-  MessageId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type ModelSelection,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ServerCommand,
-  type ServerProvider,
-} from "@t3tools/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import type { RankedAccount, SkippedAccount } from "@t3tools/shared/accountBalancing";
 import * as DateTime from "effect/DateTime";
@@ -26,6 +13,14 @@ import * as AccountFailoverReactor from "./AccountFailoverReactor.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import { EventId, MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ServerCommand,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 const THREAD_ID = ThreadId.make("failover-thread");
 const RUN_ID = RunId.make("failover-run");

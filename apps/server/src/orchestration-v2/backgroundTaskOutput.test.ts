@@ -3,7 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
@@ -12,6 +11,8 @@ import {
   readBackgroundTaskOutputTail,
   resolveBackgroundTaskOutputPath,
 } from "./backgroundTaskOutput.ts";
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 const now = DateTime.makeUnsafe("2026-10-07T00:00:00.000Z");
 const dirs: string[] = [];

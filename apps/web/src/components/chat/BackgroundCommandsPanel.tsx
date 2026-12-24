@@ -3,7 +3,6 @@ import {
   deriveBackgroundCommands,
   type BackgroundCommand,
 } from "@t3tools/client-runtime/state/background-commands";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { RadioTowerIcon, TerminalIcon } from "lucide-react";
 
@@ -15,6 +14,7 @@ import { deriveThreadPendingBackgroundTasks } from "@t3tools/client-runtime/stat
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /** Every background command and monitor a thread started, newest first. */
 export function useBackgroundCommands(

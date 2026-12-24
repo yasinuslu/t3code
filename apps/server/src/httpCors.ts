@@ -1,4 +1,7 @@
-import { CLIENT_PROFILE_HEADER, ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts";
+import {
+  ORCHESTRATION_PROTOCOL_HEADER,
+  CLIENT_PROFILE_HEADER,
+} from "@t3tools/contracts/environment";
 
 export const browserApiCorsAllowedMethods = ["GET", "POST", "OPTIONS"] as const;
 export const browserApiCorsAllowedHeaders = [

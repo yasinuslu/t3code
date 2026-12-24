@@ -1,5 +1,4 @@
 import { externalBrowserThreadState } from "@t3tools/client-runtime/state/preview";
-import { type ExternalBrowserHostSummary, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -7,6 +6,8 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { ExternalBrowserApprovalList } from "./ExternalBrowserApprovals";
 import { ExternalBrowserBannerView } from "./ExternalBrowserBanner";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ExternalBrowserHostSummary } from "@t3tools/contracts/externalBrowser";
 
 const threadId = ThreadId.make("thread-a");
 

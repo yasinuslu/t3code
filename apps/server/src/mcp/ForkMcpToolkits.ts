@@ -1,7 +1,5 @@
-import type { ForkFeature } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
-import { McpSchema, type Tool, Toolkit } from "effect/ai";
 
 import { whenForkFeature } from "../forkFeatures.ts";
 import * as PeerEnvironments from "../peers/PeerEnvironments.ts";
@@ -18,6 +16,10 @@ import * as PreviewEnvironmentHandlers from "./toolkits/previewEnvironment/handl
 import { PreviewEnvironmentToolkit } from "./toolkits/previewEnvironment/tools.ts";
 import * as PreviewLinksHandlers from "./toolkits/previewLinks/handlers.ts";
 import { PreviewLinksToolkit } from "./toolkits/previewLinks/tools.ts";
+import type { ForkFeature } from "@t3tools/contracts/forkFeatures";
+import * as McpSchema from "effect/ai/McpSchema";
+import type * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 /**
  * Hides every tool of `toolkit` while `feature` is off, on top of any visibility

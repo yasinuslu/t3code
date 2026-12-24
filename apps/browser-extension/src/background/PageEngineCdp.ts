@@ -1,8 +1,3 @@
-import type {
-  PreviewAutomationConsoleEntry,
-  PreviewAutomationNetworkEntry,
-  PreviewAutomationOperation,
-} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -37,6 +32,11 @@ import {
   withoutDataPayload,
 } from "./PageEngine.ts";
 import { call, type DebuggerTarget, listen, type WebExtensionApi } from "./WebExtension.ts";
+import type {
+  PreviewAutomationConsoleEntry,
+  PreviewAutomationNetworkEntry,
+  PreviewAutomationOperation,
+} from "@t3tools/contracts/previewAutomation";
 
 const OPERATIONS: ReadonlyArray<PreviewAutomationOperation> = [
   ...SCRIPTED_OPERATIONS,

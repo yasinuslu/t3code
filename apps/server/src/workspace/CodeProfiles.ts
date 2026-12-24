@@ -7,7 +7,7 @@ import type {
   FilesystemCodeProfile,
   FilesystemCodeProfilesInput,
   FilesystemCodeProfilesResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/filesystem";
 
 /** Directory under the home directory that holds code profiles. */
 export const CODE_PROFILES_DIRECTORY = "code";

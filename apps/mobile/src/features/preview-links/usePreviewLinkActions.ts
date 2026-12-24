@@ -1,10 +1,4 @@
 import { useNavigation } from "@react-navigation/native";
-import type {
-  EnvironmentId,
-  ThreadId,
-  ThreadPreviewLink,
-  ThreadPreviewLinkState,
-} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { useCallback } from "react";
 import { Alert, Keyboard } from "react-native";
@@ -15,6 +9,11 @@ import { refreshPreviewLinkStates } from "../../state/preview-links";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { parsePreviewLinkMenuEvent } from "./threadPreviewLinkPresentation";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ThreadPreviewLink,
+  ThreadPreviewLinkState,
+} from "@t3tools/contracts/threadPreviewLink";
 
 /** Open, open externally, copy, and remove a thread's preview links. */
 export function usePreviewLinkActions(environmentId: EnvironmentId, threadId: ThreadId) {

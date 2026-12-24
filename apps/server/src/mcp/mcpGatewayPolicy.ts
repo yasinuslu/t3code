@@ -1,4 +1,6 @@
-import type { ServerSettings, ThreadToolOverrides, ProjectId } from "@t3tools/contracts";
+import type { ThreadToolOverrides } from "@t3tools/contracts/agentTools";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 
 import type { StdioServer } from "./StdioMcp.ts";
 import type { McpGatewayUpstream } from "./McpGateway.ts";
@@ -113,10 +115,8 @@ export const gatewayStillAllows = (
   } | null,
   upstream: McpGatewayUpstream | StdioServer,
 ): boolean => {
-  if (!settings.mcpGatewayEnabled || thread === null) return false;
+  if (thread === null) return false;
   const tools = resolveThreadAgentTools(settings, thread);
-  if ("fromClaude" in upstream && upstream.fromClaude)
-    return !tools.disabledAgentMcpServers?.includes(upstream.name);
   const server = tools.servers.find((candidate) => candidate.name === upstream.name);
   if (!server) return false;
   // The whole effective configuration, secrets included: a rotated or removed header or client
@@ -135,7 +135,7 @@ export const gatewayCandidate = (
   thread: Parameters<typeof gatewayStillAllows>[1],
   name: string,
 ): McpGatewayUpstream | undefined => {
-  if (!settings.mcpGatewayEnabled || thread === null) return undefined;
+  if (thread === null) return undefined;
   const server = resolveThreadAgentTools(settings, thread).servers.find(
     (candidate) => candidate.name === name,
   );

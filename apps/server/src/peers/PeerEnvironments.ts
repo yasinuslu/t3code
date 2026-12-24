@@ -3,25 +3,6 @@
  * Each call opens and closes its own connection, so an offline peer costs nothing until asked for.
  */
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
-import {
-  CommandId,
-  type EnvironmentId,
-  ExecutionEnvironmentDescriptor,
-  MessageId,
-  type ModelSelection,
-  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
-  ORCHESTRATION_PROTOCOL_VERSION,
-  ORCHESTRATION_V2_WS_METHODS,
-  type OrchestrationV2ShellSnapshot,
-  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  type ProviderInteractionMode,
-  type RuntimeMode,
-  ThreadId,
-  WsRpcGroup,
-} from "@t3tools/contracts";
 import { formatThreadMarkdownLink } from "../mcp/threadMarkdownLink.ts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -32,11 +13,36 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { RpcClient, RpcSerialization } from "effect/rpc";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { lastActivityOf, threadStatusOf } from "../mcp/toolkits/brainstorm/handlers.ts";
+import {
+  CommandId,
+  type EnvironmentId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  ExecutionEnvironmentDescriptor,
+  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+  ORCHESTRATION_PROTOCOL_VERSION,
+} from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2ShellSnapshot,
+  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { WsRpcGroup } from "@t3tools/contracts/rpc";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
 
 const PEER_ENVIRONMENTS_SECRET = "peer-environments";
 

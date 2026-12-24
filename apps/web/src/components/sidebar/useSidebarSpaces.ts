@@ -1,4 +1,3 @@
-import type { ScopedProjectRef } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
@@ -17,6 +16,7 @@ import {
 const NO_SPACES: ReadonlyArray<Space> = [];
 import type { ThreadRouteTarget } from "../../threadRoutes";
 import { requestManagerShown, useManagerViewStore } from "../../managerViewStore";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 interface SpaceProjectGroup {
   readonly projectKey: string;

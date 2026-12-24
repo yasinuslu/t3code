@@ -1,7 +1,5 @@
+import { PreviewTabId } from "@t3tools/contracts/preview";
 import {
-  BUILTIN_BROWSER_HOST_ID,
-  EnvironmentId,
-  ExternalBrowserThreadBinding,
   PREVIEW_AUTOMATION_V1_OPERATIONS,
   PreviewAutomationClientDisconnectedError,
   PreviewAutomationControlInterruptedError,
@@ -23,38 +21,44 @@ import {
   PreviewAutomationTimeoutError,
   PreviewAutomationTimeoutDetail,
   PreviewAutomationUnsupportedClientError,
-  PreviewTabId,
-  type ExternalBrowserHostSummary,
-  type ExternalBrowserTabSummary,
   type PreviewAutomationError,
   type PreviewAutomationOperation,
   type PreviewAutomationHost,
   type PreviewAutomationHostFocus,
   type PreviewAutomationResponse,
   type PreviewAutomationStreamEvent,
-  type ThreadId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+} from "@t3tools/contracts/previewAutomation";
 import * as Context from "effect/Context";
 import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import * as DateTime from "effect/DateTime";
-import type * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 
-import * as ServerConfig from "../config.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
+import * as ServerConfig from "../config.ts";
+import {
+  EnvironmentId,
+  type ThreadId,
+  TrimmedNonEmptyString,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  BUILTIN_BROWSER_HOST_ID,
+  ExternalBrowserThreadBinding,
+  type ExternalBrowserHostSummary,
+  type ExternalBrowserTabSummary,
+} from "@t3tools/contracts/externalBrowser";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import * as DateTime from "effect/DateTime";
+import type * as Duration from "effect/Duration";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 const HOST_RESPONSE_GRACE_MS = 1_000;
 const THREAD_BINDINGS_FILE = "external-browser-bindings.json";

@@ -1,9 +1,3 @@
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -15,6 +9,9 @@ import {
   rankBalancedAccounts,
   selectionForProfile,
 } from "./accountBalancing.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 const now = Date.parse("2026-10-13T12:00:00.000Z");
 const claude = ProviderInstanceId.make("claude");

@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
-import type { OrchestrationV2PendingBackgroundTask, TurnItemId } from "@t3tools/contracts";
 import { isPullRequestWatchTaskId } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts/orchestrationV2";
 
 /** A background command or monitor a thread started, running or finished. */
 export interface BackgroundCommand {

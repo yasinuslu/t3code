@@ -3,7 +3,7 @@
  * profile's work. The server refuses such sessions; the web hides them.
  * @module profileGuard
  */
-import { COMMON_PROFILE } from "@t3tools/contracts";
+import { COMMON_PROFILE } from "@t3tools/contracts/environment";
 
 export interface ProfileMismatch {
   /** The profile the instance's config dir belongs to. */

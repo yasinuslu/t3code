@@ -1,17 +1,8 @@
 import { expect, it } from "@effect/vitest";
-import { NodeHttpServer } from "@effect/platform-node";
-import {
-  EnvironmentId,
-  OrchestratorMcpFailure,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
-import { HttpBody, HttpClient, HttpRouter } from "effect/http";
 
 import * as ForkFeatures from "../forkFeatures.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -24,6 +15,16 @@ import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
 import { BrainstormToolkit } from "./toolkits/brainstorm/tools.ts";
 import { PeersToolkit } from "./toolkits/peers/tools.ts";
 import { PreviewLinksToolkit } from "./toolkits/previewLinks/tools.ts";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpRouter from "effect/http/HttpRouter";
 
 const ProbeToolkit = Toolkit.make(
   Tool.make("probe_read", {

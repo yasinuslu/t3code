@@ -1,12 +1,3 @@
-import {
-  AuthOrchestrationOperateScope,
-  type CuaApplication,
-  type EnvironmentId,
-  formatCleanAppName,
-  type SurfaceAccessTier,
-  type SurfaceGrant,
-  type SurfaceKind,
-} from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { Link } from "@tanstack/react-router";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
@@ -34,6 +25,11 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { formatCleanAppName } from "@t3tools/contracts/computer";
+import type { CuaApplication } from "@t3tools/contracts/cua";
+import type { SurfaceAccessTier, SurfaceGrant, SurfaceKind } from "@t3tools/contracts/surface";
 
 export type SurfaceStatusTone = "ready" | "installing" | "pending" | "attention" | "off";
 

@@ -1,13 +1,3 @@
-import {
-  AuthAccessWriteScope,
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
-  DEFAULT_SERVER_SETTINGS,
-  type ComputerApprovalDecision,
-  type ComputerDefaultPreset,
-  type CuaInstallStatus,
-  type DesktopMacPermissionStates,
-} from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import { CheckIcon, DownloadIcon, RefreshCwIcon, RotateCwIcon, XIcon } from "lucide-react";
@@ -45,6 +35,15 @@ import {
   type SurfaceStatusTone,
 } from "./SurfaceSettingsChrome";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  AuthAccessWriteScope,
+  AuthOrchestrationOperateScope,
+  AuthSettingsWriteScope,
+} from "@t3tools/contracts/auth";
+import type { ComputerApprovalDecision } from "@t3tools/contracts/computer";
+import type { CuaInstallStatus } from "@t3tools/contracts/cua";
+import type { DesktopMacPermissionStates } from "@t3tools/contracts/ipc";
+import { DEFAULT_SERVER_SETTINGS, type ComputerDefaultPreset } from "@t3tools/contracts/settings";
 
 const formatJournalTime = (iso: string): string => {
   const date = new Date(iso);

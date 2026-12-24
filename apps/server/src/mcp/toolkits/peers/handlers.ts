@@ -1,4 +1,3 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as PeerEnvironments from "../../../peers/PeerEnvironments.ts";
@@ -7,6 +6,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { readCaller } from "../../threadAccess.ts";
 import { PeersToolkit } from "./tools.ts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 const toFailure = (error: PeerEnvironments.PeerError) =>
   new OrchestratorMcpFailure({

@@ -1,26 +1,4 @@
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
-import {
-  AuthBrowserHostServeScope,
-  BUILTIN_BROWSER_HOST_ID,
-  EXTERNAL_BROWSER_MIN_PROTOCOL_VERSION,
-  EXTERNAL_BROWSER_OUTDATED_CLOSE_CODE,
-  EXTERNAL_BROWSER_PROTOCOL_VERSION,
-  PreviewAutomationOperation,
-  EXTERNAL_BROWSER_WS_ROUTE,
-  ExternalBrowserHostNotConnectedError,
-  ExternalBrowserWsClientMessage,
-  ExternalBrowserWsServerMessage,
-  PreviewTabId,
-  decodeExternalBrowserFrame,
-  externalBrowserStreamId,
-  type ExternalBrowserBindThreadInput,
-  type ExternalBrowserEvent,
-  type ExternalBrowserHostSummary,
-  type ExternalBrowserResolveOriginApprovalInput,
-  type ExternalBrowserStateSnapshot,
-  type ExternalBrowserThreadBinding,
-  type ThreadId,
-} from "@t3tools/contracts";
 import { DEV_PROXY_PEER_PORT_HEADER } from "@t3tools/shared/devProxy";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import * as Clock from "effect/Clock";
@@ -36,7 +14,6 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as Socket from "effect/socket/Socket";
 
 import { authenticateMediaRequest, failEnvironmentAuthInvalid } from "../auth/http.ts";
@@ -50,6 +27,31 @@ import { forkParked } from "../serverActivation.ts";
 import * as ExternalBrowserInstaller from "./ExternalBrowserInstaller.ts";
 import { appOwningLoopbackPeer } from "./localBrowserApp.ts";
 import * as SurfaceMediaHub from "../surface/SurfaceMediaHub.ts";
+import { AuthBrowserHostServeScope } from "@t3tools/contracts/auth";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  BUILTIN_BROWSER_HOST_ID,
+  EXTERNAL_BROWSER_MIN_PROTOCOL_VERSION,
+  EXTERNAL_BROWSER_OUTDATED_CLOSE_CODE,
+  EXTERNAL_BROWSER_PROTOCOL_VERSION,
+  EXTERNAL_BROWSER_WS_ROUTE,
+  ExternalBrowserHostNotConnectedError,
+  ExternalBrowserWsClientMessage,
+  ExternalBrowserWsServerMessage,
+  decodeExternalBrowserFrame,
+  externalBrowserStreamId,
+  type ExternalBrowserBindThreadInput,
+  type ExternalBrowserEvent,
+  type ExternalBrowserHostSummary,
+  type ExternalBrowserResolveOriginApprovalInput,
+  type ExternalBrowserStateSnapshot,
+  type ExternalBrowserThreadBinding,
+} from "@t3tools/contracts/externalBrowser";
+import { PreviewTabId } from "@t3tools/contracts/preview";
+import { PreviewAutomationOperation } from "@t3tools/contracts/previewAutomation";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 // A snapshot result may carry a screenshot; nothing else a browser sends comes close.
 const MAX_INBOUND_FRAME_BYTES = 6 * 1024 * 1024;

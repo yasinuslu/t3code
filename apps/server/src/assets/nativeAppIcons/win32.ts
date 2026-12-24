@@ -1,14 +1,15 @@
-import type { NativeAppIconReference } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as ServerConfig from "../../config.ts";
 import { existingFile, type NativeAppIconSource } from "./source.ts";
+import type { NativeAppIconReference } from "@t3tools/contracts/assets";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 const COMMAND_TIMEOUT = "10 seconds";
 

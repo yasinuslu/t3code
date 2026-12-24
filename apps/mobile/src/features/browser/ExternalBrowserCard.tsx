@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { externalBrowserThreadState } from "@t3tools/client-runtime/state/preview";
-import type { ExternalBrowserOriginDecision, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -9,6 +8,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ExternalBrowserOriginDecision } from "@t3tools/contracts/externalBrowser";
 
 /**
  * Above the composer while a thread uses the user's own browser: the way back to the built-in

@@ -1,4 +1,3 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { getMessages } from "gt-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -10,6 +9,7 @@ import { useEnvironment } from "../../state/environments";
 import { formatEnvironmentQueryError } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { isEnvironmentUnreachable, managerSlot } from "./brainstorm.logic";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 function parseThreadKey(key: string) {
   const separator = key.indexOf(":");

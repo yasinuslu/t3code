@@ -1,15 +1,17 @@
-import {
-  BrainstormError,
-  OrchestratorMcpFailure,
-  OrchestratorMcpThreadLink,
-} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as BrainstormService from "../../../brainstorm/BrainstormService.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { BrainstormError } from "@t3tools/contracts/brainstorm";
+import {
+  OrchestratorMcpFailure,
+  OrchestratorMcpThreadLink,
+} from "@t3tools/contracts/orchestratorMcp";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 // Access checks fail with OrchestratorMcpFailure, so every tool declares it.
 const BrainstormToolFailure = Schema.Union([BrainstormError, OrchestratorMcpFailure]);

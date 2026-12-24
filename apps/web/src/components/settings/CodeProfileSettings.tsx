@@ -1,11 +1,4 @@
 import { useMessages } from "gt-react";
-import {
-  ProviderDriverKind,
-  type CodeProfile,
-  type CodeProfileBalancedAccount,
-  type ProviderInstanceId,
-  type ServerProviderCodeProfile,
-} from "@t3tools/contracts";
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -39,7 +32,11 @@ import {
 import { loadPreferenceForWeight, loadPreferences } from "./LoadBalancingSettings";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
-import { getProviderVersionLabel, PROVIDER_STATUS_STYLES } from "./providerStatus";
+import { getProviderVersionLabel } from "@t3tools/client-runtime/provider-status";
+import { PROVIDER_STATUS_STYLES } from "./providerStatus";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderCodeProfile } from "@t3tools/contracts/server";
+import type { CodeProfile, CodeProfileBalancedAccount } from "@t3tools/contracts/settings";
 
 const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 

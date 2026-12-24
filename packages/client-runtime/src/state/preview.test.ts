@@ -1,11 +1,11 @@
-import {
-  type ExternalBrowserHostSummary,
-  type ExternalBrowserStateSnapshot,
-  ThreadId,
-} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { externalBrowserThreadState } from "./preview.ts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ExternalBrowserHostSummary,
+  ExternalBrowserStateSnapshot,
+} from "@t3tools/contracts/externalBrowser";
 
 const threadId = ThreadId.make("thread-a");
 const otherThreadId = ThreadId.make("thread-b");

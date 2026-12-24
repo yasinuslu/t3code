@@ -1,12 +1,10 @@
-import {
-  type CodeProfile,
-  type ModelSelection,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { accountBalanceForLaunch, sendSelectionAvoidingLimit } from "./accountBalance.logic";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { CodeProfile } from "@t3tools/contracts/settings";
 
 const id = (value: string) => ProviderInstanceId.make(value);
 const provider = (instanceId: string, driver: string) =>

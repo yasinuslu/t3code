@@ -8,16 +8,14 @@
  * built below BrainstormService and cannot depend on it, so BrainstormService
  * registers how to recognise the manager here and the turn start asks.
  */
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type { ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  NodeId,
   OrchestrationV2ProviderTurn,
   OrchestrationV2Run,
   OrchestrationV2RunAttempt,
-  ProviderThreadId,
-  ThreadId,
-} from "@t3tools/contracts";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
+} from "@t3tools/contracts/orchestrationV2";
 
 /** How the manager chat works, for any user. */
 export const MANAGER_INSTRUCTIONS: ReadonlyArray<string> = [

@@ -1,15 +1,23 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
-import type { CuaDriverMcpConfiguration, DesktopCuaDriverReport } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type { EmbeddedDriverConnection } from "@trycua/cua-driver/embedded";
-import { Deferred, Effect, Exit, Fiber, Option, PubSub, Ref, Scope, Stream } from "effect";
-import { TestClock } from "effect/testing";
 import { describe, expect } from "vite-plus/test";
 
 import * as CuaDriver from "./CuaDriver.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
+import type { CuaDriverMcpConfiguration, DesktopCuaDriverReport } from "@t3tools/contracts/cua";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 type CuaDriverError = CuaDriver.CuaDriverError;
 const makeStandaloneHostFactory = CuaDriver.makeStandaloneHostFactory;

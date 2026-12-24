@@ -8,13 +8,6 @@
  *
  * @module PreviewEnvironmentService
  */
-import {
-  CommandId,
-  THREAD_PREVIEW_ENVIRONMENT_NOTE_MAX_CHARS,
-  type OrchestrationV2ThreadShell,
-  type ThreadId,
-  type ThreadPreviewEnvironmentStatus,
-} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -27,6 +20,12 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import { lastUrl } from "./lastUrl.ts";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import {
+  THREAD_PREVIEW_ENVIRONMENT_NOTE_MAX_CHARS,
+  type ThreadPreviewEnvironmentStatus,
+} from "@t3tools/contracts/threadPreviewEnvironment";
 
 const COMMAND_TIMEOUT = "15 minutes";
 const PREVIEW_LABEL = "Preview";

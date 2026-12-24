@@ -1,4 +1,4 @@
-import type { ThreadPreviewLink } from "@t3tools/contracts";
+import type { ThreadPreviewLink } from "@t3tools/contracts/threadPreviewLink";
 
 /** A thread keeps only its newest preview links. */
 export const MAX_THREAD_PREVIEW_LINKS = 10;

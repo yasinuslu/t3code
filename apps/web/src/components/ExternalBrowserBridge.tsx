@@ -1,10 +1,4 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthAccessWriteScope,
-  AuthBrowserHostServeScope,
-  AuthPreviewOperateScope,
-  type EnvironmentId,
-} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { mSource, msg } from "gt-react";
 import { useEffect } from "react";
@@ -19,7 +13,13 @@ import {
   usePreparedConnection,
 } from "~/state/session";
 
-import { resolveDesktopPairingUrl } from "./settings/pairingUrls";
+import { resolveDirectPairingUrl } from "@t3tools/client-runtime/environment-access";
+import {
+  AuthAccessWriteScope,
+  AuthBrowserHostServeScope,
+  AuthPreviewOperateScope,
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 declare global {
   interface Window {
@@ -51,7 +51,7 @@ export function isReachableByExternalBrowser(
 /** A one-time link that pairs a browser extension with the environment, to serve previews only. */
 export async function createExternalBrowserPairingLink(
   environmentId: EnvironmentId,
-  resolveUrl: (endpointUrl: string, credential: string) => string = resolveDesktopPairingUrl,
+  resolveUrl: (endpointUrl: string, credential: string) => string = resolveDirectPairingUrl,
 ): Promise<string | null> {
   const httpBaseUrl = readPreparedConnection(environmentId)?.httpBaseUrl;
   if (httpBaseUrl === undefined) return null;

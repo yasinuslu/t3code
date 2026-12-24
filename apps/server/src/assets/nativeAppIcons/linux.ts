@@ -1,10 +1,11 @@
-import type { NativeAppIconReference, ToolActivityNativeAppReference } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { existingFile, type NativeAppIconSource } from "./source.ts";
+import type { NativeAppIconReference } from "@t3tools/contracts/assets";
+import type { ToolActivityNativeAppReference } from "@t3tools/contracts/providerRuntime";
 
 /** Sizes worth serving for a 64px icon, best first; the client scales down. */
 const PREFERRED_SIZES = [64, 128, 96, 72, 256, 48, 512, 32] as const;

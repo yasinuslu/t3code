@@ -1,42 +1,36 @@
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Record from "effect/Record";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { PreviewTabId } from "@t3tools/contracts/preview";
 import {
-  BUILTIN_BROWSER_HOST_ID,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PREVIEW_RECORDING_STOP_TIMEOUT_MS,
   PreviewAutomationRecordingTransferError,
   PreviewAutomationRecordingDesktopUpdateRequiredError,
   PreviewAutomationRecordingArtifact,
   PreviewAutomationActInputs,
-  PreviewAutomationEvaluateInput,
-  PreviewAutomationNavigateInput,
-  PreviewAutomationWaitForInput,
-  OrchestratorMcpFailure,
-  PreviewTabId,
-  externalBrowserStreamId,
-  isExternalBrowserTabId,
-  type PreviewAutomationAction,
-  type PreviewAutomationActBatchStep,
-  type PreviewAutomationCompactSnapshot,
-  type ToolActivityIcon,
-  type ThreadId,
   type PreviewAutomationOperation,
   type PreviewAutomationOpenInput,
-  type PreviewAutomationRecordingArtifact as RecordingArtifact,
-  type PreviewAutomationRecordingStartInput,
-  type PreviewAutomationRecordingCheckpointResult,
   type PreviewAutomationRecordingStatus,
   type PreviewAutomationResizeResult,
   type PreviewAutomationSetColorSchemeResult,
   type PreviewAutomationSnapshot,
   type PreviewAutomationSnapshotMetadata,
   type PreviewAutomationStatus,
-} from "@t3tools/contracts";
+  PreviewAutomationEvaluateInput,
+  PreviewAutomationNavigateInput,
+  PreviewAutomationWaitForInput,
+  type PreviewAutomationAction,
+  type PreviewAutomationActBatchStep,
+  type PreviewAutomationCompactSnapshot,
+  type PreviewAutomationRecordingArtifact as RecordingArtifact,
+  type PreviewAutomationRecordingStartInput,
+  type PreviewAutomationRecordingCheckpointResult,
+} from "@t3tools/contracts/previewAutomation";
+import type { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
 
 import {
   parseAttachmentUuid,
@@ -46,12 +40,13 @@ import {
 } from "../../../attachmentStore.ts";
 import { resolveAttachmentRelativePath } from "../../../attachmentPaths.ts";
 import * as ServerConfig from "../../../config.ts";
-import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import * as ServerSettings from "../../../serverSettings.ts";
-import * as SurfaceProofRecorder from "../../../surface/SurfaceProofRecorder.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
+import { PreviewSnapshotToolkit, PreviewStandardToolkit, PreviewToolkit } from "./tools.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
+import * as SurfaceProofRecorder from "../../../surface/SurfaceProofRecorder.ts";
 import {
   externalBrowserAccess,
   forExternalBrowser,
@@ -60,7 +55,14 @@ import {
   resolvePreviewHost,
   type PreviewHost,
 } from "./browserHost.ts";
-import { PreviewSnapshotToolkit, PreviewStandardToolkit, PreviewToolkit } from "./tools.ts";
+import {
+  BUILTIN_BROWSER_HOST_ID,
+  externalBrowserStreamId,
+  isExternalBrowserTabId,
+} from "@t3tools/contracts/externalBrowser";
+import * as Duration from "effect/Duration";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
 /** Whether a preview the agent
  * said nothing about surfaces is the user's `browserAutoShowFloatingPreview`
@@ -90,7 +92,7 @@ const invoke = Effect.fn("PreviewToolkit.invoke")(function* <A>(
   chosenHost?: PreviewHost,
 ): Effect.fn.Return<
   { result: A; toolIcon?: ToolActivityIcon },
-  import("@t3tools/contracts").PreviewAutomationError | OrchestratorMcpFailure,
+  import("@t3tools/contracts/previewAutomation").PreviewAutomationError | OrchestratorMcpFailure,
   | McpInvocationContext.McpInvocationContext
   | PreviewAutomationBroker.PreviewAutomationBroker
   | ThreadManagementService.ThreadManagementService

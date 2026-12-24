@@ -4,16 +4,17 @@ import {
   resolveDeviceHubAccess,
   withDeviceHubQuery,
 } from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
 import { useSyncExternalStore } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getDocumentActivity, subscribeDocumentActivity } from "../lib/documentActivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSession } from "./session";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 const SURFACE_MEDIA_BASE_PATH = "/api/surface-media";
 const ACCESS_RETRY_INTERVAL_MS = 10_000;

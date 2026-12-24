@@ -1,10 +1,11 @@
 import type {
   OrchestrationV2Notification,
   OrchestrationV2TurnItem,
-  ToolActivityNativeAppReference,
+} from "@t3tools/contracts/orchestrationV2";
+import type {
   ToolLifecycleItemType,
-} from "@t3tools/contracts";
-
+  ToolActivityNativeAppReference,
+} from "@t3tools/contracts/providerRuntime";
 import { resolveT3ComputerToolId } from "./t3McpToolPresentation.ts";
 
 const MULTI_COMMAND_NOTIFICATION_JOINER =

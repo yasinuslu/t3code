@@ -1,11 +1,5 @@
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  DesktopHostTelemetryMessage,
-  type DesktopCuaDriverReport,
-  type DesktopCuaDriverRequest,
-  type DesktopMacPermissionStates,
-} from "@t3tools/contracts";
 import * as Fiber from "effect/Fiber";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
@@ -20,6 +14,9 @@ import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { DesktopTelemetryPublisher } from "../telemetry/DesktopTelemetryPublisher.ts";
 import { make, type DesktopCuaDriverDependencies } from "./DesktopCuaDriver.ts";
+import type { DesktopCuaDriverReport, DesktopCuaDriverRequest } from "@t3tools/contracts/cua";
+import type { DesktopMacPermissionStates } from "@t3tools/contracts/ipc";
+import { DesktopHostTelemetryMessage } from "@t3tools/contracts/resourceTelemetry";
 
 const encodeMessage = Schema.encodeEffect(Schema.fromJsonString(DesktopHostTelemetryMessage));
 const decodeMessage = Schema.decodeEffect(Schema.fromJsonString(DesktopHostTelemetryMessage));

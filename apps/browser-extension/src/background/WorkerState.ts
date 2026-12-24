@@ -1,4 +1,3 @@
-import { EnvironmentId, PreviewTabId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,6 +14,8 @@ import {
   type PopupSnapshot,
 } from "../shared/PopupRpc.ts";
 import { SessionStore } from "./Storage.ts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PreviewTabId } from "@t3tools/contracts/preview";
 
 // The browser stops the worker whenever it is idle, so everything that must outlive a stop is
 // written to extension storage on each change and read back when the worker wakes.

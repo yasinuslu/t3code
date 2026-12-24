@@ -1,13 +1,7 @@
-import type {
-  BrainstormSpace,
-  BrainstormSyncSpacesInput,
-  BrainstormTask,
-  BrainstormTaskList,
-  EnvironmentId,
-  ServerConfig,
-} from "@t3tools/contracts";
-
 import { ALL_SPACE_ID, OTHER_SPACE_ID, type Space, type SpaceState } from "../../spaceStore";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BrainstormSpace, BrainstormSyncSpacesInput } from "@t3tools/contracts/brainstorm";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 /** Tasks above every goal heading, and tasks under a written `## Inbox`. */
 export const INBOX_GOAL = "Inbox";

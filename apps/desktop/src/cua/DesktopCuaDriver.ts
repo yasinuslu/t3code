@@ -1,8 +1,3 @@
-import {
-  CuaDriverMcpConfiguration,
-  type DesktopCuaDriverRequest,
-  type DesktopMacPermissionStates,
-} from "@t3tools/contracts";
 import { cuaDriverHostOptions, releaseEmbeddedCuaHost } from "@t3tools/shared/cuaDriverHostOptions";
 import type {
   EmbeddedCuaDriverHost,
@@ -21,6 +16,8 @@ import * as Stream from "effect/Stream";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublisher.ts";
+import { CuaDriverMcpConfiguration, type DesktopCuaDriverRequest } from "@t3tools/contracts/cua";
+import type { DesktopMacPermissionStates } from "@t3tools/contracts/ipc";
 
 export interface DesktopCuaDriverDependencies {
   readonly loadEmbedded: () => Promise<{

@@ -27,26 +27,6 @@ import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import {
-  type BrainstormMutateTasksInput,
-  type BrainstormOpenInput,
-  type BrainstormOpenResult,
-  BrainstormSpace,
-  BrainstormState,
-  type BrainstormSyncSpacesInput,
-  type BrainstormTaskList,
-  BrainstormError,
-  CommandId,
-  COMMON_PROFILE,
-  DEFAULT_MODEL,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  type ModelSelection,
-  type OrchestrationProjectShell,
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
 import { selectionForProfile } from "@t3tools/shared/accountBalancing";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
@@ -84,6 +64,24 @@ import {
   isSettledAfterSuccess,
   makeTurnEndTracker,
 } from "./taskAutoComplete.ts";
+import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  type BrainstormMutateTasksInput,
+  type BrainstormOpenInput,
+  type BrainstormOpenResult,
+  BrainstormSpace,
+  BrainstormState,
+  type BrainstormSyncSpacesInput,
+  type BrainstormTaskList,
+  BrainstormError,
+} from "@t3tools/contracts/brainstorm";
+import { COMMON_PROFILE } from "@t3tools/contracts/environment";
+import { DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 
 export const ALL_SPACE_ID = "all";
 

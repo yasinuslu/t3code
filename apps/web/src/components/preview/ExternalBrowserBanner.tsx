@@ -1,10 +1,10 @@
 import type { ExternalBrowserThreadState } from "@t3tools/client-runtime/state/preview";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { GlobeIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { useExternalBrowserThread } from "./ExternalBrowserApprovals";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 /** Which of the user's own browsers a thread uses, with the way back to the built-in preview. */
 export function ExternalBrowserBannerView({

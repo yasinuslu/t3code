@@ -1,21 +1,18 @@
-import {
-  isOwnThreadApproval,
-  type ThreadComputerApproval,
-} from "@t3tools/client-runtime/state/computer";
-import { msg, useGT, useMessages } from "gt-react";
+import { useMessages, msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
-  RuntimeRequestId,
-  type ComputerApprovalDecision,
   type EnvironmentId,
-  type ProviderApprovalDecision,
-  type ScopedThreadRef,
+  RuntimeRequestId,
   type ThreadId,
-  type UserInputAttachments,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type {
+  ProviderApprovalDecision,
+  UserInputAttachments,
+} from "@t3tools/contracts/providerPolicy";
 import {
   type PendingThreadRequests,
   questionAnswerModel,
@@ -67,15 +64,10 @@ import {
 import {
   derivePendingApprovals,
   derivePendingUserInputs,
-  type PendingApproval,
   type PendingUserInput,
+  type PendingApproval,
 } from "../../session-logic";
 import { readEnvironmentScope } from "../../state/session";
-import {
-  computerEnvironment,
-  useComputerThreadSummary,
-  useLinkedComputerApprovals,
-} from "../../state/computer";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -84,6 +76,16 @@ import { toastManager } from "../ui/toast";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { returnPreparingComposerImagesFromThread } from "./preparingComposerImages";
 import { notifyIfDraftWorkPending } from "./pendingDraftWork";
+import {
+  computerEnvironment,
+  useComputerThreadSummary,
+  useLinkedComputerApprovals,
+} from "../../state/computer";
+import {
+  isOwnThreadApproval,
+  type ThreadComputerApproval,
+} from "@t3tools/client-runtime/state/computer";
+import type { ComputerApprovalDecision } from "@t3tools/contracts/computer";
 
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 const NO_PENDING_REQUESTS = { approvals: [], userInputs: [] } as const;

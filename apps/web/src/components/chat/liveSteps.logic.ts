@@ -2,7 +2,7 @@ import type {
   OrchestrationV2PlanArtifact,
   OrchestrationV2PlanStep,
   OrchestrationV2Run,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 /** Enough of a turn item to place a todo list in the timeline. */
 export interface TimelineRowRef {

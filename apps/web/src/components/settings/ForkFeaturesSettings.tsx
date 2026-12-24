@@ -1,10 +1,10 @@
-import { type ForkFeature, isForkFeatureOn } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { type SettingsSearchItemId, useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import { type ForkFeature, isForkFeatureOn } from "@t3tools/contracts/forkFeatures";
 
 const FORK_FEATURE_ROWS: ReadonlyArray<{
   readonly feature: ForkFeature;

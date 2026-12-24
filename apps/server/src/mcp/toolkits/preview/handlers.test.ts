@@ -4,52 +4,54 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
+  ThreadId,
   MessageId,
-  PREVIEW_AUTOMATION_SERVER_OPERATIONS,
-  PREVIEW_AUTOMATION_V1_OPERATIONS,
-  PreviewTabId,
-  ProviderInstanceId,
   RunId,
   ScheduledTaskId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/baseSchemas";
+import { PreviewTabId } from "@t3tools/contracts/preview";
+import {
   type PreviewAutomationRequest,
+  PREVIEW_AUTOMATION_SERVER_OPERATIONS,
+  PREVIEW_AUTOMATION_V1_OPERATIONS,
   type PreviewAutomationStreamEvent,
-  type RuntimeMode,
-  externalBrowserStreamId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import { flow } from "effect/Function";
+import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as TestClock from "effect/testing/TestClock";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
 
 import { createPendingAttachmentId } from "../../../attachmentStore.ts";
 import * as ServerConfig from "../../../config.ts";
-import * as ServerSettings from "../../../serverSettings.ts";
-import * as SurfaceMediaHub from "../../../surface/SurfaceMediaHub.ts";
-import * as SurfaceProofRecorder from "../../../surface/SurfaceProofRecorder.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { liveThreadsLayer, threadRunLayer } from "../../McpToolAccess.testkit.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import { claimPreviewRecording, layerStandard } from "./handlers.ts";
 import { PreviewStandardToolkit } from "./tools.ts";
+import * as ServerSettings from "../../../serverSettings.ts";
+import * as SurfaceMediaHub from "../../../surface/SurfaceMediaHub.ts";
+import * as SurfaceProofRecorder from "../../../surface/SurfaceProofRecorder.ts";
+import { externalBrowserStreamId } from "@t3tools/contracts/externalBrowser";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 
 const layerPlatform = ServerConfig.layerTest(process.cwd(), { prefix: "t3-preview-test-" }).pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-const withPreviewScope = flow(
+const withPreviewScope = Function.flow(
   Effect.provideService(McpInvocationContext.McpInvocationContext, {
     environmentId: EnvironmentId.make("environment-1"),
     requestNamespace: "provider-session-1",
@@ -138,7 +140,7 @@ const withThreadRun = (origin: {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly shell?: Partial<OrchestrationV2ThreadShell>;
 }) =>
-  flow(
+  Function.flow(
     Effect.provideService(McpInvocationContext.McpInvocationContext, {
       environmentId: EnvironmentId.make("environment-1"),
       requestNamespace: "provider-session-1",

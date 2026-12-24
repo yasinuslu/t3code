@@ -1,11 +1,3 @@
-import {
-  BUILTIN_BROWSER_HOST_ID,
-  OrchestratorMcpFailure,
-  isExternalBrowserTabId,
-  isRuntimeModeAbove,
-  type BrowserNavigationTarget,
-  type PreviewTabId,
-} from "@t3tools/contracts";
 import { isLoopbackHost, normalizePreviewUrl } from "@t3tools/shared/preview";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -14,6 +6,14 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import type * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import { runPromptOrigin } from "../../runOrigin.ts";
+import {
+  BUILTIN_BROWSER_HOST_ID,
+  isExternalBrowserTabId,
+} from "@t3tools/contracts/externalBrowser";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { PreviewTabId } from "@t3tools/contracts/preview";
+import type { BrowserNavigationTarget } from "@t3tools/contracts/previewAutomation";
+import { isRuntimeModeAbove } from "@t3tools/contracts/providerPolicy";
 
 type ExternalHost = Effect.Success<
   ReturnType<PreviewAutomationBroker.PreviewAutomationBroker["Service"]["listExternalHosts"]>

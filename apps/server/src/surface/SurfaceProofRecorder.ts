@@ -1,14 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Uses Node fs/child_process for ffmpeg MP4 encoding in scoped temp dirs.
 import {
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  SURFACE_MEDIA_ENVELOPE_HEADER_BYTES,
-  SURFACE_MEDIA_RECORD_TYPE,
-  SurfaceMediaConfig,
-  type PreviewAutomationRecordingCheckpoint,
-  type PreviewAutomationRecordingCheckpointStatus,
-  type ThreadId,
-} from "@t3tools/contracts";
-import {
   RECORDING_PROOF_MAX_CHECKPOINTS,
   type RecordingProofCheckpoint,
   type RecordingProofReference,
@@ -37,6 +28,17 @@ import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as SurfaceMediaHub from "./SurfaceMediaHub.ts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
+import type {
+  PreviewAutomationRecordingCheckpoint,
+  PreviewAutomationRecordingCheckpointStatus,
+} from "@t3tools/contracts/previewAutomation";
+import {
+  SURFACE_MEDIA_ENVELOPE_HEADER_BYTES,
+  SURFACE_MEDIA_RECORD_TYPE,
+  SurfaceMediaConfig,
+} from "@t3tools/contracts/surface";
 
 const TEXT_DECODER = new TextDecoder();
 const decodeMediaConfig = Schema.decodeUnknownSync(Schema.fromJsonString(SurfaceMediaConfig));

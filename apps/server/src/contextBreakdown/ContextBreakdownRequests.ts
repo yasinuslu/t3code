@@ -1,8 +1,3 @@
-import {
-  ThreadContextBreakdownError,
-  type ThreadContextBreakdownInput,
-  type ThreadContextBreakdownResult,
-} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,6 +5,11 @@ import * as Option from "effect/Option";
 
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import {
+  ThreadContextBreakdownError,
+  type ThreadContextBreakdownInput,
+  type ThreadContextBreakdownResult,
+} from "@t3tools/contracts/contextBreakdown";
 
 /** Measures a thread's live provider session; never starts one, since that would spend a turn. */
 export class ContextBreakdownRequests extends Context.Service<
