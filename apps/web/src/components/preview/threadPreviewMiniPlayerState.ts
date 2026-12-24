@@ -49,7 +49,10 @@ export const useHeldSourceSize = create<{
 } | null>(() => null);
 
 // Until the computer stream reports its size, the floating computer assumes a laptop window.
-export const COMPUTER_DEFAULT_SOURCE_SIZE: PreviewMiniPlayerSize = { width: 1280, height: 800 };
+export const COMPUTER_DEFAULT_SOURCE_SIZE: PreviewMiniPlayerSourceSize = {
+  width: 1280,
+  height: 800,
+};
 
 const NO_DEVICE_SCREEN_ATOM = Atom.make<DeviceScreenSize | null>(null).pipe(
   Atom.withLabel("device-stream-screen:none"),
