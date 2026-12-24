@@ -2,14 +2,14 @@
  * Leaves other profiles' threads out of the computer and external browser state that a
  * profile-locked client receives (see ProfileVisibility). The desktop itself is shared.
  */
+import * as Effect from "effect/Effect";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   ComputerControlState,
   ComputerEvent,
   ComputerStateSnapshot,
-  ExternalBrowserEvent,
-  ThreadId,
-} from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
+} from "@t3tools/contracts/computer";
+import type { ExternalBrowserEvent } from "@t3tools/contracts/externalBrowser";
 
 export const makeProfileSurfaceFilter = (
   isThreadVisible: (threadId: ThreadId) => Effect.Effect<boolean>,

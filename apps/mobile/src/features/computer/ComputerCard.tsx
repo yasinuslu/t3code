@@ -4,12 +4,6 @@ import {
   type ThreadComputerApproval,
 } from "@t3tools/client-runtime/state/computer";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ComputerApprovalDecision,
-  ComputerControlAction,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -23,6 +17,8 @@ import {
   useLinkedComputerApprovals,
 } from "../../state/computer";
 import { useAtomCommand } from "../../state/use-atom-command";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ComputerApprovalDecision, ComputerControlAction } from "@t3tools/contracts/computer";
 
 /** Above the composer when Computer Use is driving native apps or waiting for user approval. */
 export function ComputerCard(props: {

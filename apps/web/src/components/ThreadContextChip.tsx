@@ -1,19 +1,15 @@
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
-  threadRuntimeIsActive,
   type EnvironmentThreadShell,
+  threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ProjectId, ThreadContextRecord } from "@t3tools/contracts";
-import { formatThreadDeepLink } from "@t3tools/shared/threadLinks";
+import type { ProjectId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessagesSquareIcon } from "lucide-react";
-import type { MouseEvent as ReactMouseEvent } from "react";
-import { msg, useGT } from "gt-react";
+import { useGT, msg } from "gt-react";
 
-import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
-import { readLocalApi } from "~/localApi";
-import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useProjectIconFallbacks } from "~/state/projects";
 import { useOwnerWindow } from "~/lib/ownerWindow";
@@ -21,15 +17,20 @@ import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useProject, useQuietThreadShell } from "~/state/entities";
-import { cn } from "~/lib/utils";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
-import { toastManager } from "./ui/toast";
 import { Tooltip, TooltipTrigger } from "./ui/tooltip";
+import { toastManager } from "./ui/toast";
+import { formatThreadDeepLink } from "@t3tools/shared/threadLinks";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { cn } from "~/lib/utils";
+import { readLocalApi } from "~/localApi";
+import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 
 type ThreadLinkStatus = "needs-input" | "working" | "ready" | "settled";
 

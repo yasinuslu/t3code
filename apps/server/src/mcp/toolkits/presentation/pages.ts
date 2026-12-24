@@ -1,13 +1,10 @@
-import type {
-  OrchestratorMcpFailure,
-  PresentationField,
-  PresentationPage,
-} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import { linkStoredImages, localImagePaths } from "./reportImages.ts";
 import { invalid } from "./storeFile.ts";
 import type { PresentationToolkit } from "./tools.ts";
+import type { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { PresentationField, PresentationPage } from "@t3tools/contracts/threadPresentation";
 
 type PageInput =
   (typeof PresentationToolkit.tools.presentation_set.parametersSchema.Type)["pages"][number];

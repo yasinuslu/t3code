@@ -1,11 +1,3 @@
-import {
-  BrainstormError,
-  type BrainstormSpace,
-  type EnvironmentId,
-  type OrchestrationProjectShell,
-  type OrchestrationV2ThreadShell,
-  ThreadId,
-} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -36,6 +28,10 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { formatThreadMarkdownLink } from "../../threadMarkdownLink.ts";
 import { BrainstormToolkit, type TaskEntry, type ThreadEntry, type ThreadStatus } from "./tools.ts";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BrainstormError, type BrainstormSpace } from "@t3tools/contracts/brainstorm";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 
 const fail = (message: string) => new BrainstormError({ message });
 

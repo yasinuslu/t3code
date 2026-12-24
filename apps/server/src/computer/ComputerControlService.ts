@@ -2,34 +2,6 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
 import * as NodeZlib from "node:zlib";
-import {
-  type ComputerActionItem,
-  type ComputerApprovalDecision,
-  type ComputerApprovalRequest,
-  type ComputerCaptureDiagnostic,
-  ComputerControlError,
-  type ComputerControlInput,
-  type ComputerControlState,
-  type ComputerElement,
-  type ComputerEvent,
-  type ComputerInputEvent,
-  type ComputerStateSnapshot,
-  type ComputerWindow,
-  type CuaApplication,
-  formatCleanAppName,
-  looksLikeReverseDnsAppId,
-  type ProjectId,
-  type ProviderInteractionMode,
-  type RuntimeMode,
-  type SurfaceAccessTier,
-  type SurfaceGrant,
-  type SurfaceJournalEntry,
-  type SurfacePolicyDecision,
-  ThreadId,
-  CommandId,
-  type OrchestrationV2PendingComputerApproval,
-  RuntimeRequestId,
-} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as CuaSdk from "@trycua/cua-driver";
 import * as Clock from "effect/Clock";
@@ -62,6 +34,37 @@ import {
   systemSettingsDenyReason,
   systemSettingsPaneArgs,
 } from "./SystemSettingsPane.ts";
+import {
+  type ProjectId,
+  ThreadId,
+  CommandId,
+  RuntimeRequestId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  type ComputerActionItem,
+  type ComputerApprovalDecision,
+  type ComputerApprovalRequest,
+  type ComputerCaptureDiagnostic,
+  ComputerControlError,
+  type ComputerControlInput,
+  type ComputerControlState,
+  type ComputerElement,
+  type ComputerEvent,
+  type ComputerInputEvent,
+  type ComputerStateSnapshot,
+  type ComputerWindow,
+  formatCleanAppName,
+  looksLikeReverseDnsAppId,
+} from "@t3tools/contracts/computer";
+import type { CuaApplication } from "@t3tools/contracts/cua";
+import type { OrchestrationV2PendingComputerApproval } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type {
+  SurfaceAccessTier,
+  SurfaceGrant,
+  SurfaceJournalEntry,
+  SurfacePolicyDecision,
+} from "@t3tools/contracts/surface";
 
 export const COMPUTER_MEDIA_STREAM_ID = "computer:local";
 const COMPUTER_DISABLED_DETAIL = "Computer Use is disabled. Enable it in Settings → Control.";

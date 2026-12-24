@@ -4,7 +4,7 @@
  * web slot draws the outcome, and the server checks finished replies with the same rules so the
  * agent learns about a component the user sees as an error card.
  */
-import type { ElementManifest } from "@t3tools/contracts";
+import type { ElementManifest } from "@t3tools/contracts/elements";
 
 export type ElementPropsResult =
   | { readonly kind: "ok"; readonly props: Record<string, unknown> }

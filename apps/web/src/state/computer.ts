@@ -4,17 +4,16 @@ import {
   createLinkedComputerApprovalsAtom,
   type ThreadComputerApproval,
 } from "@t3tools/client-runtime/state/computer";
+
+import { connectionAtomRuntime } from "../connection/runtime";
+import { environmentPresentations } from "./presentation";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   ComputerApprovalRequest,
   ComputerControlState,
   ComputerStateSnapshot,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
-
-import { connectionAtomRuntime } from "../connection/runtime";
-import { environmentPresentations } from "./presentation";
+} from "@t3tools/contracts/computer";
+import * as Atom from "effect/reactivity/Atom";
 
 export const computerEnvironment = createComputerEnvironmentAtoms(connectionAtomRuntime);
 

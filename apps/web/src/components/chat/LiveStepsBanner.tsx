@@ -1,5 +1,4 @@
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { CheckCheckIcon, ChevronDownIcon, ChevronUpIcon, ListChecksIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -9,6 +8,7 @@ import { Button } from "../ui/button";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { selectLiveTodoList, stepProgress } from "./liveSteps.logic";
 import { StepChecklist } from "./StepChecklist";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 const selectLiveSteps = (structure: ThreadStructure | null) =>
   structure === null

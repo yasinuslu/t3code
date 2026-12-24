@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { McpSchema } from "effect/ai";
 
 import * as McpClientInput from "../mcp/McpClientInput.ts";
 
@@ -29,7 +28,8 @@ import {
   SURFACE_MEDIA_ENVELOPE_HEADER_BYTES,
   SURFACE_MEDIA_ENVELOPE_META_BYTES,
   SURFACE_MEDIA_RECORD_TYPE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/surface";
+import * as McpSchema from "effect/ai/McpSchema";
 
 function makeFilteredRgbPng(
   width: number,

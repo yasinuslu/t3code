@@ -1,4 +1,3 @@
-import type { ThreadPresentation } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -7,6 +6,7 @@ import {
   formAnswerText,
   formComplete,
 } from "./presentation.logic";
+import type { ThreadPresentation } from "@t3tools/contracts/threadPresentation";
 
 const pages: ThreadPresentation["pages"] = [
   {

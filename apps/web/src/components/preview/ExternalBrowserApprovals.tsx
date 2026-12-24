@@ -2,11 +2,6 @@ import {
   externalBrowserThreadState,
   type ExternalBrowserThreadState,
 } from "@t3tools/client-runtime/state/preview";
-import {
-  AuthPreviewOperateScope,
-  type ExternalBrowserOriginDecision,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
@@ -15,6 +10,9 @@ import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { Button } from "../ui/button";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ExternalBrowserOriginDecision } from "@t3tools/contracts/externalBrowser";
 
 export type ExternalBrowserApproval = ExternalBrowserThreadState["pendingApprovals"][number];
 

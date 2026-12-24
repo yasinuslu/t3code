@@ -1,14 +1,10 @@
-import type { SnapShotSource } from "@t3tools/contracts";
-import type { ReactNode } from "react";
+import type { AssetCreateUrlResult, AssetResource } from "@t3tools/contracts/assets";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SnapShotSource } from "@t3tools/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
-import type {
-  AssetCreateUrlResult,
-  AssetResource,
-  EnvironmentId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { getMessages, msg } from "gt-react";
@@ -24,6 +20,7 @@ import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
 import { isHeicImageFile } from "../../lib/imageCompression";
 import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverlay";
+import type { ReactNode } from "react";
 
 export interface ExpandedImageItem {
   src: string | null;

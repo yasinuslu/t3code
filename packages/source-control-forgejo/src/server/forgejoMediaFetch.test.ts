@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as ForgejoCli from "./ForgejoCli.ts";
 import * as ForgejoMediaFetch from "./forgejoMediaFetch.ts";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 const UPLOAD = "/attachments/8e603325-bb2b-4e32-a9bc-f1fa20b6c40b";
 

@@ -1,7 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createBrainstormEnvironmentAtoms } from "@t3tools/client-runtime/state/brainstorm";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { useBrainstormStore } from "../brainstormStore";
@@ -16,6 +14,8 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentPresentations } from "./presentation";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentServerConfigsAtom } from "./server";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 export const brainstormEnvironment = createBrainstormEnvironmentAtoms(connectionAtomRuntime);
 

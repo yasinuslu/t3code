@@ -3,11 +3,12 @@
  * tunnel clients get it too), its bundle imported once per version, which defines the elements.
  * A tag the copy here lacks refetches it, so a component an agent just added shows up.
  */
-import type { ElementManifest, EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { elementsEnvironment } from "../state/elements";
 import { useAtomCommand } from "../state/use-atom-command";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ElementManifest } from "@t3tools/contracts/elements";
 
 export interface ElementsLibrary {
   readonly hash: string;

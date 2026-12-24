@@ -1,9 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createPreviewEnvironmentAtoms } from "@t3tools/client-runtime/state/preview";
-import type { EnvironmentId } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 export const previewEnvironment = createPreviewEnvironmentAtoms(connectionAtomRuntime);
 

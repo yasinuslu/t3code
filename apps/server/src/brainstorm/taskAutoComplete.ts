@@ -3,15 +3,14 @@
  * when a linked thread's run ends well and every other thread the task links
  * has ended well too.
  */
+
+import { parseTaskMarkdown, updateTask } from "./taskMarkdown.ts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2RunStatus,
   OrchestrationV2ThreadShell,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
-
-import { parseTaskMarkdown, updateTask } from "./taskMarkdown.ts";
+} from "@t3tools/contracts/orchestrationV2";
 
 export type SettledCheckShell = Pick<
   OrchestrationV2ThreadShell,

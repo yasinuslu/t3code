@@ -1,17 +1,18 @@
-import {
-  OrchestratorMcpFailure,
-  OrchestratorMcpModelSelection,
-  OrchestratorMcpThreadLink,
-  ProviderInteractionMode,
-  RuntimeMode,
-} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as PeerEnvironments from "../../../peers/PeerEnvironments.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { ThreadStatus } from "../brainstorm/tools.ts";
+import {
+  OrchestratorMcpFailure,
+  OrchestratorMcpModelSelection,
+  OrchestratorMcpThreadLink,
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 const shared = {
   failure: OrchestratorMcpFailure,

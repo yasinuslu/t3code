@@ -1,11 +1,11 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import { connectSurfaceMediaStream, SurfaceMediaRecordParser } from "./surfaceMediaStream.ts";
 import {
   SURFACE_MEDIA_ENVELOPE_HEADER_BYTES,
   SURFACE_MEDIA_ENVELOPE_META_BYTES,
   SURFACE_MEDIA_RECORD_TYPE,
-} from "@t3tools/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
-
-import { connectSurfaceMediaStream, SurfaceMediaRecordParser } from "./surfaceMediaStream.ts";
+} from "@t3tools/contracts/surface";
 
 function makeRecord(type: number, generation: number, timestampUs: bigint, payload: Uint8Array) {
   const buf = new Uint8Array(SURFACE_MEDIA_ENVELOPE_HEADER_BYTES + payload.byteLength);

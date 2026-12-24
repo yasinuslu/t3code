@@ -4,12 +4,6 @@ import {
   type ThreadComputerApproval,
 } from "@t3tools/client-runtime/state/computer";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ComputerApprovalDecision,
-  ComputerControlAction,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
@@ -23,6 +17,8 @@ import {
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ComputerApprovalDecision, ComputerControlAction } from "@t3tools/contracts/computer";
 
 const ROW = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
 

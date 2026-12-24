@@ -1,5 +1,5 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { create } from "zustand";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /** The background command whose details are open; the thread panel and the activity line open it. */
 export interface BackgroundCommandTarget {

@@ -1,7 +1,6 @@
-import type { BrainstormTaskList, EnvironmentId, ServerConfig } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { ALL_SPACE_ID, initialSpaceState, type Space } from "../../spaceStore";
+import { initialSpaceState, type Space } from "../../spaceStore";
 import {
   brainstormSpacesInput,
   adjacentManagerProfileChoice,
@@ -13,6 +12,8 @@ import {
   resolveManagerHostIds,
   resolveManagerProfile,
 } from "./brainstorm.logic";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 describe("brainstormSpacesInput", () => {
   it("classifies spaces and keeps only this environment's memberships", () => {

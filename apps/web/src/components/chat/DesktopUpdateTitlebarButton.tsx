@@ -1,4 +1,3 @@
-import type { DesktopUpdateState } from "@t3tools/contracts";
 import { DownloadIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -12,6 +11,7 @@ import {
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 type TitlebarUpdatePhase = "available" | "downloading" | "ready";
 

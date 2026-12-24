@@ -1,15 +1,3 @@
-import {
-  type ProjectId,
-  type ProviderInteractionMode,
-  type RuntimeMode,
-  type SurfaceAccessTier,
-  SurfaceGrant,
-  type SurfaceGrantScope,
-  type SurfaceJournalEntry,
-  type SurfaceKind,
-  type SurfacePolicyDecision,
-  type ThreadId,
-} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -22,6 +10,16 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import {
+  type SurfaceAccessTier,
+  SurfaceGrant,
+  type SurfaceGrantScope,
+  type SurfaceJournalEntry,
+  type SurfaceKind,
+  type SurfacePolicyDecision,
+} from "@t3tools/contracts/surface";
 
 export type SurfaceProvenance =
   | { readonly kind: "local-person" }

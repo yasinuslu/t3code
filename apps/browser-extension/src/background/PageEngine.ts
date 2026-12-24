@@ -1,10 +1,3 @@
-import type {
-  PreviewAutomationColorScheme,
-  PreviewAutomationConsoleEntry,
-  PreviewAutomationNetworkEntry,
-  PreviewAutomationOperation,
-  PreviewViewportSetting,
-} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
@@ -15,6 +8,13 @@ import * as Base64 from "effect/encoding/Base64";
 
 import type { PageCommand, PageResult } from "./pageAgent.ts";
 import type { WebExtensionError } from "./WebExtension.ts";
+import type { PreviewViewportSetting } from "@t3tools/contracts/preview";
+import type {
+  PreviewAutomationColorScheme,
+  PreviewAutomationConsoleEntry,
+  PreviewAutomationNetworkEntry,
+  PreviewAutomationOperation,
+} from "@t3tools/contracts/previewAutomation";
 
 /** A refused or failed request, as the environment's preview broker reads it off the wire. */
 export class AutomationFailure extends Schema.TaggedError<AutomationFailure>()(

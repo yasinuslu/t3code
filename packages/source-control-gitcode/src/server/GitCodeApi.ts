@@ -10,11 +10,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type {
-  SourceControlProviderAuth,
-  SourceControlRepositoryCloneUrls,
-  SourceControlRepositoryVisibility,
-} from "@t3tools/contracts";
 import { sanitizeBranchFragment } from "@t3tools/shared/git";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
@@ -35,6 +30,11 @@ import {
   gitCodeRepositoryName,
   isGitCodeCrossRepository,
 } from "./gitCodePullRequests.ts";
+import type {
+  SourceControlProviderAuth,
+  SourceControlRepositoryCloneUrls,
+  SourceControlRepositoryVisibility,
+} from "@t3tools/contracts/sourceControl";
 
 const DEFAULT_API_BASE_URL = "https://api.gitcode.com/api/v5";
 const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;

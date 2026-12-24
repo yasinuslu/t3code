@@ -3,7 +3,6 @@
  * one code profile's folder; a custom space is an overlay the user fills. "All" shows everything,
  * "Other" what no profile claims. Each space restores its last thread and project filter.
  */
-import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -12,6 +11,7 @@ import { resolveStorage } from "./lib/storage";
 import { profileLockNow } from "./profileLock";
 import { deriveProjectIdentity } from "./projectIdentity";
 import { PROJECT_ICON_COLORS } from "./projectIconColors";
+import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts/project";
 
 export const ALL_SPACE_ID = "all";
 export const OTHER_SPACE_ID = "other";

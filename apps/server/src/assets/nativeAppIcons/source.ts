@@ -1,4 +1,3 @@
-import type { NativeAppIconReference } from "@t3tools/contracts";
 import type * as Cause from "effect/Cause";
 import type * as Digest from "effect/crypto/Digest";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
@@ -7,9 +6,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import type { ChildProcessSpawner } from "effect/process";
 
 import type * as ServerConfig from "../../config.ts";
+import type { NativeAppIconReference } from "@t3tools/contracts/assets";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 /**
  * One platform's way of turning an app reference into an icon file on disk.

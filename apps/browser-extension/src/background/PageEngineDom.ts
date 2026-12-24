@@ -1,4 +1,3 @@
-import { PreviewAutomationConsoleEntry, PreviewAutomationNetworkEntry } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -29,6 +28,10 @@ import {
 } from "./PageEngine.ts";
 import { pageShim, type ShimCommand } from "./pageShim.ts";
 import { call, type WebExtensionApi } from "./WebExtension.ts";
+import {
+  PreviewAutomationConsoleEntry,
+  PreviewAutomationNetworkEntry,
+} from "@t3tools/contracts/previewAutomation";
 
 interface EvaluateOutcome {
   readonly ok: boolean;

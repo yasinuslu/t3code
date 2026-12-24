@@ -1,11 +1,5 @@
 import * as NodeModule from "node:module";
 
-import type {
-  CuaDriverMcpConfiguration,
-  CuaHostStatus,
-  CuaInstallStatus,
-  DesktopCuaDriverReport,
-} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { cuaDriverHostOptions, releaseEmbeddedCuaHost } from "@t3tools/shared/cuaDriverHostOptions";
 import type {
@@ -33,6 +27,12 @@ import * as CuaDriverInstallation from "./CuaDriverInstallation.ts";
 import type { CuaDriverInstallError } from "./CuaDriverInstallation.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import type {
+  CuaDriverMcpConfiguration,
+  CuaHostStatus,
+  CuaInstallStatus,
+  DesktopCuaDriverReport,
+} from "@t3tools/contracts/cua";
 
 export class CuaDriverBusyError extends Schema.TaggedError<CuaDriverBusyError>()(
   "CuaDriverBusyError",

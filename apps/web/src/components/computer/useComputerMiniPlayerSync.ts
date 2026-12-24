@@ -1,10 +1,12 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ComputerControlState, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useEffect } from "react";
 
 import { getClientSettings } from "~/hooks/useSettings";
 import { COMPUTER_MINI_PLAYER_SOURCE, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { useComputerThreadSummary } from "~/state/computer";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ComputerControlState } from "@t3tools/contracts/computer";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 /**
  * The agent holds the computer for this thread. `computer_snapshot` and `computer_app` alone do

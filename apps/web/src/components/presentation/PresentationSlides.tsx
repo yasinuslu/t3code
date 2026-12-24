@@ -1,11 +1,3 @@
-import {
-  type AssetResource,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  PresentationPage,
-  type PresentationMark,
-  type ThreadPresentation,
-} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useMessages } from "gt-react";
 import {
@@ -35,6 +27,14 @@ import {
   formAnswerText,
   formComplete,
 } from "./presentation.logic";
+import type { AssetResource } from "@t3tools/contracts/assets";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  PresentationPage,
+  type PresentationMark,
+  type ThreadPresentation,
+} from "@t3tools/contracts/threadPresentation";
 
 const decodePages = Schema.decodeUnknownOption(Schema.Array(PresentationPage));
 

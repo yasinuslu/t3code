@@ -6,7 +6,6 @@
  */
 import * as NodeOS from "node:os";
 
-import type { ClaudeSettings } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import * as Data from "effect/Data";
 import * as Duration from "effect/Duration";
@@ -14,12 +13,14 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { type ProfileMismatch, profileMismatch } from "@t3tools/shared/profileGuard";
 import type { CodeProfiles } from "../CodeProfiles.ts";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
+import type { ClaudeSettings } from "@t3tools/contracts/settings";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 const quote = Schema.encodeSync(Schema.fromJsonString(Schema.String));
 

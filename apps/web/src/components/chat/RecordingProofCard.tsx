@@ -1,4 +1,3 @@
-import type { EnvironmentId } from "@t3tools/contracts";
 import {
   formatRecordingProofDuration,
   recordingProofFileName,
@@ -34,6 +33,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 const PLAYBACK_RATES = [1, 1.5, 2] as const;
 

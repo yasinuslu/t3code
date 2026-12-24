@@ -1,5 +1,5 @@
-import type { ServerProvider } from "@t3tools/contracts";
 import { type ProfileMismatch, profileMismatch } from "@t3tools/shared/profileGuard";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 /**
  * The home directory as the server sees it, read off any provider config dir

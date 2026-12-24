@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { externalBrowserThreadState } from "@t3tools/client-runtime/state/preview";
-import type { ExternalBrowserOriginDecision, ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
@@ -11,6 +10,8 @@ import { previewEnvironment } from "../../state/preview.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ExternalBrowserOriginDecision } from "@t3tools/contracts/externalBrowser";
 
 /**
  * apps/mobile's ExternalBrowserCard: above the composer while a thread uses the user's own

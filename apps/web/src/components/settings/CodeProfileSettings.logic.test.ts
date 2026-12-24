@@ -1,4 +1,3 @@
-import { type CodeProfile, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -11,6 +10,8 @@ import {
   setBalancingEnabled,
   setBalancingIncludeManager,
 } from "./CodeProfileSettings.logic";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { CodeProfile } from "@t3tools/contracts/settings";
 
 const id = (value: string) => ProviderInstanceId.make(value);
 const plain: CodeProfile = {

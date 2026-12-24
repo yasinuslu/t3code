@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type ForkFeature, isForkFeatureOn } from "@t3tools/contracts";
 
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { primaryServerSettingsAtom } from "./state/server";
+import { type ForkFeature, isForkFeatureOn } from "@t3tools/contracts/forkFeatures";
 
 /** Whether a fork feature is on, as the primary environment's settings say. */
 export function useForkFeature(feature: ForkFeature): boolean {

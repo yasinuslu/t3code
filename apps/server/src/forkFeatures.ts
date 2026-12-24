@@ -1,15 +1,15 @@
-import {
-  DEFAULT_FORK_FEATURES,
-  type ForkFeature,
-  type ForkFeatures,
-  isForkFeatureOn,
-} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import * as ServerSettings from "./serverSettings.ts";
+import {
+  DEFAULT_FORK_FEATURES,
+  type ForkFeature,
+  type ForkFeatures,
+  isForkFeatureOn,
+} from "@t3tools/contracts/forkFeatures";
 
 // MCP visibility predicates and provider instructions are synchronous and run
 // outside any service context, so the flags are mirrored here from settings.

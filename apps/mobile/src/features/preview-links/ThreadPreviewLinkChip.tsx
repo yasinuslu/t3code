@@ -1,10 +1,4 @@
 import { previewLinkLabel } from "@t3tools/client-runtime/state/preview-links";
-import {
-  type EnvironmentId,
-  isForkFeatureOn,
-  type ThreadId,
-  type ThreadPreviewLink,
-} from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
 import { Pressable, View } from "react-native";
 
@@ -16,6 +10,9 @@ import { useEnvironmentServerConfig } from "../../state/entities";
 import { usePreviewLinkStates } from "../../state/preview-links";
 import { presentThreadPreviewChip, previewLinkMenuActions } from "./threadPreviewLinkPresentation";
 import { usePreviewLinkActions } from "./usePreviewLinkActions";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isForkFeatureOn } from "@t3tools/contracts/forkFeatures";
+import type { ThreadPreviewLink } from "@t3tools/contracts/threadPreviewLink";
 
 /**
  * A thread's preview links as one chip: newest label, "+N" and a status dot. Mounted only for

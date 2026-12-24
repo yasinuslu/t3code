@@ -1,9 +1,3 @@
-import {
-  makeProviderSettingsSchema,
-  secretSetting,
-  SourceControlProviderKind,
-  TrimmedString,
-} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
@@ -15,6 +9,9 @@ import {
   projectChangeRequestHost,
 } from "@t3tools/source-control-core/shared/definition";
 import { icon } from "./icon.ts";
+import { TrimmedString } from "@t3tools/contracts/baseSchemas";
+import { makeProviderSettingsSchema, secretSetting } from "@t3tools/contracts/settings";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
 const KIND = SourceControlProviderKind.make("gitcode");
 

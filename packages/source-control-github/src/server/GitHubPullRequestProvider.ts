@@ -1,4 +1,11 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import type {
+  PullRequestActor,
+  PullRequestCapabilities,
+  PullRequestCheck,
+  PullRequestReaction,
+  PullRequestViewerPermissions,
+} from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { removeAgentCredits } from "@t3tools/source-control-core/server/mergeMessage";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";
@@ -6,18 +13,8 @@ import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import type {
-  PullRequestActor,
-  PullRequestCapabilities,
-  PullRequestCheck,
-  PullRequestReaction,
-  PullRequestViewerPermissions,
-} from "@t3tools/contracts";
 
-import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import {
@@ -32,10 +29,14 @@ import { reviewBody, toMergeability } from "./gitHubPullRequestJson.ts";
 import * as Arr from "effect/Array";
 import type {
   GitHubPullRequestListItem,
+  GitHubUnfinishedWorkflowRun,
   GitHubViewerAccess,
   GitHubWorkflowRunApproval,
 } from "./gitHubPullRequestJson.ts";
 import { definition } from "../shared/definition.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
+import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import * as Option from "effect/Option";
 
 /**
  * `review-requested:<viewer>` search rows include the viewer's team requests, which name no login,
@@ -214,7 +215,7 @@ function withWorkflowApprovals(
 // GitHub adds a run's check runs only as its jobs start, so a queued run can have none yet.
 function withUnfinishedWorkflowRuns(
   checks: ReadonlyArray<PullRequestCheck>,
-  runs: ReadonlyArray<GitHubWorkflowRunApproval>,
+  runs: ReadonlyArray<GitHubUnfinishedWorkflowRun>,
 ): ReadonlyArray<PullRequestCheck> {
   const runningRunIds = new Set<number>();
   for (const check of checks) {
@@ -228,8 +229,11 @@ function withUnfinishedWorkflowRuns(
       .filter((run) => !runningRunIds.has(run.id))
       .map((run): PullRequestCheck => ({
         name: run.name,
-        status: "pending",
-        description: "This workflow run has not finished.",
+        status: run.status,
+        description:
+          run.status === "action-required"
+            ? "This job is waiting for its environment's reviewers."
+            : "This workflow run has not finished.",
         url: run.url,
       })),
   ];
@@ -419,13 +423,13 @@ export const make = Effect.gen(function* () {
         ).pipe(
           Effect.zip(
             pullRequest.state !== "open" || pullRequest.headSha == null
-              ? Effect.succeed([] as ReadonlyArray<GitHubWorkflowRunApproval>)
+              ? Effect.succeed([])
               : cli.listUnfinishedWorkflowRuns({ ...input, headSha: pullRequest.headSha }).pipe(
                   Effect.catchIf(
                     (error) =>
                       error._tag !== "GitHubApiRateLimitError" &&
                       error._tag !== "SourceControlRateLimitPausedError",
-                    () => Effect.succeed([] as ReadonlyArray<GitHubWorkflowRunApproval>),
+                    () => Effect.succeed([]),
                   ),
                 ),
             { concurrent: true },

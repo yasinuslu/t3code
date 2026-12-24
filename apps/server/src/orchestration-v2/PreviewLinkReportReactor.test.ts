@@ -1,16 +1,3 @@
-import {
-  EventId,
-  MessageId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type OrchestrationV2Command,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2Run,
-  type ThreadPreviewLink,
-  type ThreadPreviewLinkState,
-} from "@t3tools/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -24,6 +11,18 @@ import * as PreviewLinkStatus from "../preview/PreviewLinkStatus.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as PreviewLinkReportReactor from "./PreviewLinkReportReactor.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { EventId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ThreadPreviewLink,
+  ThreadPreviewLinkState,
+} from "@t3tools/contracts/threadPreviewLink";
 
 const THREAD_ID = ThreadId.make("preview-report-thread");
 const RUN_ID = RunId.make("preview-report-run");

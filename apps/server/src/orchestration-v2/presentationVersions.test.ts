@@ -1,7 +1,7 @@
-import type { PresentationPage } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import { applyPresentationEdit, nextPresentation, withPageIds } from "./presentationVersions.ts";
+import type { PresentationPage } from "@t3tools/contracts/threadPresentation";
 
 const doc = (markdown: string, id?: string): PresentationPage => ({
   kind: "doc",

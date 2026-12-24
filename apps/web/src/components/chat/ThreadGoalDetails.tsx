@@ -1,6 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { presentProviderGoal } from "@t3tools/client-runtime/state/thread-execution";
-import type { EnvironmentId, OrchestrationV2ProviderGoal, ThreadId } from "@t3tools/contracts";
 import { useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +16,8 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProviderGoal } from "@t3tools/contracts/orchestrationV2";
 
 function GoalChecks(props: {
   readonly goal: OrchestrationV2ProviderGoal;

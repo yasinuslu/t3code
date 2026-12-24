@@ -10,7 +10,6 @@ import { useEffect } from "react";
 import { create } from "zustand";
 
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
-import { cn } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { buildShortcutSections, type ShortcutSection } from "./ShortcutsSheet.logic";
 import { Button } from "./ui/button";

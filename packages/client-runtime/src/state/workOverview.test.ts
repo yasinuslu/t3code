@@ -1,4 +1,3 @@
-import { RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ThreadRuntimeSummary } from "./models.ts";
@@ -9,6 +8,7 @@ import {
   threadLastActivityAt,
   type WorkThreadInput,
 } from "./workOverview.ts";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 const NOW = Date.parse("2026-10-06T12:00:00.000Z");
 

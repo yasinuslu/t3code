@@ -1,14 +1,13 @@
-import {
-  EnvironmentId,
-  ExternalBrowserOriginDecision,
-  ExternalBrowserOriginApproval,
-  ExternalBrowserTabSummary,
-  PreviewTabId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
+import { EnvironmentId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import {
+  ExternalBrowserOriginDecision,
+  ExternalBrowserOriginApproval,
+  ExternalBrowserTabSummary,
+} from "@t3tools/contracts/externalBrowser";
+import { PreviewTabId } from "@t3tools/contracts/preview";
 
 /** The name of the `runtime.Port` the popup opens to the service worker. */
 export const POPUP_PORT_NAME = "t3-popup";

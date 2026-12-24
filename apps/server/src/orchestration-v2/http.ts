@@ -1,12 +1,7 @@
-import {
-  AuthOrchestrationReadScope,
-  CLIENT_PROFILE_HEADER,
-  ProjectId,
-  type ThreadId,
-  EnvironmentHttpApi,
-  OrchestrationV2ThreadBoundedSnapshot,
-  type OrchestrationProjectShell,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { OrchestrationV2ThreadBoundedSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { dedupeHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -15,7 +10,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import { HttpApiSchemaError } from "effect/http-api/HttpApiError";
+import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import {
@@ -30,10 +25,6 @@ import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import { matchesIfNoneMatch } from "../httpConditional.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
-import * as ProjectService from "../project/ProjectService.ts";
-import { forkFeatureOn } from "../forkFeatures.ts";
-import * as ProfileVisibility from "../workspace/ProfileVisibility.ts";
-import * as Option from "effect/Option";
 import {
   buildBoundedThreadProjection,
   decodeThreadHistoryCursor,
@@ -53,6 +44,12 @@ import {
 import { encodeThreadSnapshotBody } from "./threadSnapshotBody.ts";
 import { boundedSnapshotResponseFields } from "./ThreadStream.ts";
 import { compactHistoryPageForWire, projectThreadProjectionForWire } from "./WireProjection.ts";
+import { forkFeatureOn } from "../forkFeatures.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ProfileVisibility from "../workspace/ProfileVisibility.ts";
+import { ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CLIENT_PROFILE_HEADER } from "@t3tools/contracts/environment";
+import * as Option from "effect/Option";
 
 const isInvalidThreadHistoryCursorError = Schema.is(InvalidThreadHistoryCursorError);
 
@@ -283,7 +280,7 @@ export const layer = HttpApiBuilder.group(
               }).pipe(
                 // The same defect, and the same empty 500, as a failed response encoding.
                 Effect.catch((cause) =>
-                  Effect.die(new HttpApiSchemaError({ kind: "Body", cause })),
+                  Effect.die(new HttpApiError.HttpApiSchemaError({ kind: "Body", cause })),
                 ),
               ),
             ),
@@ -355,7 +352,9 @@ export const layer = HttpApiBuilder.group(
             }),
           };
           const json = yield* encodeBoundedThreadSnapshotJson(payload).pipe(
-            Effect.catch((cause) => Effect.die(new HttpApiSchemaError({ kind: "Body", cause }))),
+            Effect.catch((cause) =>
+              Effect.die(new HttpApiError.HttpApiSchemaError({ kind: "Body", cause })),
+            ),
           );
           const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(json));
           const etag = `W/"tbs-${hash.slice(0, 32)}"`;

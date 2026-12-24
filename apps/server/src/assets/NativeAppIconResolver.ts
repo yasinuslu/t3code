@@ -1,20 +1,20 @@
-import type { NativeAppIconReference } from "@t3tools/contracts";
+import type { NativeAppIconReference } from "@t3tools/contracts/assets";
 import * as Cache from "effect/Cache";
-import type * as Cause from "effect/Cause";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import type * as PlatformError from "effect/PlatformError";
+import * as PlatformError from "effect/PlatformError";
 import * as Semaphore from "effect/Semaphore";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { darwinSource } from "./nativeAppIcons/darwin.ts";
 import { linuxSource } from "./nativeAppIcons/linux.ts";
-import { win32Source } from "./nativeAppIcons/win32.ts";
 import type { NativeAppIconSource } from "./nativeAppIcons/source.ts";
+import { win32Source } from "./nativeAppIcons/win32.ts";
 
 const RESOLUTION_CACHE_TTL = Duration.hours(1);
 const RESOLUTION_CACHE_MAX_ENTRIES = 256;

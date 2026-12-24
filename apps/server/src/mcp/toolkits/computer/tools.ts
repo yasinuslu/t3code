@@ -1,19 +1,4 @@
-import {
-  ComputerActionItem,
-  ComputerCaptureDiagnostic,
-  ComputerControlError,
-  ComputerControlState,
-  ComputerElement,
-  ComputerWindow,
-  CuaApplication,
-  CuaHostStatus,
-  OrchestratorMcpEnvironmentTarget,
-  OrchestratorMcpFailure,
-  PreviewAutomationRecordingCheckpointStatus,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ComputerControlService from "../../../computer/ComputerControlService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -21,6 +6,24 @@ import * as ExternalBrowserGateway from "../../../preview/ExternalBrowserGateway
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { RecordingProofOutputSchema } from "../recordingProofSchema.ts";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import {
+  ComputerActionItem,
+  ComputerCaptureDiagnostic,
+  ComputerControlError,
+  ComputerControlState,
+  ComputerElement,
+  ComputerWindow,
+} from "@t3tools/contracts/computer";
+import { CuaApplication, CuaHostStatus } from "@t3tools/contracts/cua";
+import {
+  OrchestratorMcpEnvironmentTarget,
+  OrchestratorMcpFailure,
+} from "@t3tools/contracts/orchestratorMcp";
+import { PreviewAutomationRecordingCheckpointStatus } from "@t3tools/contracts/previewAutomation";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,

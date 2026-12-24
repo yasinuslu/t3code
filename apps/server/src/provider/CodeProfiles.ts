@@ -2,7 +2,6 @@
  * The code profile a folder belongs to: the deepest `root` holding its physical
  * path, else its main checkout's. No match leaves the Claude dir to the instance.
  */
-import { type CodeProfile, isForkFeatureOn } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -10,12 +9,14 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { ChildProcessSpawner } from "effect/process";
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveMainCheckoutRoot } from "./Drivers/ClaudeConfigDirCommand.ts";
+import { isForkFeatureOn } from "@t3tools/contracts/forkFeatures";
+import type { CodeProfile } from "@t3tools/contracts/settings";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 export interface ResolvedCodeProfile {
   readonly name: string;

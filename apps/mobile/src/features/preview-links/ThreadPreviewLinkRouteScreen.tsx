@@ -1,7 +1,6 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { previewLinkLabel } from "@t3tools/client-runtime/state/preview-links";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +14,7 @@ import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useThreadShell } from "../../state/entities";
 import { refreshPreviewLinkStates, usePreviewLinkStates } from "../../state/preview-links";
 import { presentPreviewLinkState } from "./threadPreviewLinkPresentation";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 type ThreadPreviewLinkRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;

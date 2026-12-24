@@ -1,9 +1,9 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import { describeElements, renderComponent } from "../../../elements/ElementsLibrary.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { ElementsToolkit } from "./tools.ts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 export const layer = McpToolAccess.toLayer(ElementsToolkit, {
   elements_describe: McpToolAccess.reads((input) =>

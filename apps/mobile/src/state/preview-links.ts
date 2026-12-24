@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createPreviewLinkStates } from "@t3tools/client-runtime/state/preview-links";
-import type { EnvironmentId } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 const previewLinkStates = createPreviewLinkStates(connectionAtomRuntime);
 

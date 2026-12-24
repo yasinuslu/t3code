@@ -1,5 +1,4 @@
 import { connectSurfaceMediaStream } from "@t3tools/client-runtime/surface/surfaceMediaStream";
-import type { EnvironmentId, SurfaceMediaConfig, SurfaceMediaStatus } from "@t3tools/contracts";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import {
@@ -11,6 +10,8 @@ import {
   useDocumentVisible,
   useSurfaceMediaAccess,
 } from "~/state/surfaceMedia";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SurfaceMediaConfig, SurfaceMediaStatus } from "@t3tools/contracts/surface";
 
 export const COMPUTER_STREAM_ID = "computer:local";
 

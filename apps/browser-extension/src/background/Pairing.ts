@@ -6,11 +6,6 @@ import {
   environmentEndpointUrl,
   fetchRemoteEnvironmentDescriptor,
 } from "@t3tools/client-runtime/environment";
-import {
-  AuthAccessTokenType,
-  AuthBrowserHostServeScope,
-  EXTERNAL_BROWSER_WS_ROUTE,
-} from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Clock from "effect/Clock";
@@ -20,6 +15,8 @@ import * as Schema from "effect/Schema";
 
 import { Dpop } from "./Dpop.ts";
 import type { PairedEnvironment } from "./WorkerState.ts";
+import { AuthAccessTokenType, AuthBrowserHostServeScope } from "@t3tools/contracts/auth";
+import { EXTERNAL_BROWSER_WS_ROUTE } from "@t3tools/contracts/externalBrowser";
 
 /** A token this close to its end is renewed before it is used. */
 export const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;

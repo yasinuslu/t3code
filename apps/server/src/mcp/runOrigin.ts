@@ -1,7 +1,7 @@
-import type { RunId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /**
  * What sent the prompt that started a run: a scheduled task, a person, or anything else T3 Code

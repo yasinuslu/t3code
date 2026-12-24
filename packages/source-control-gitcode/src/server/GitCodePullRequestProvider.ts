@@ -3,13 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
-  SourceControlProviderKind,
-  type PullRequestActor,
-  type PullRequestCapabilities,
-  type PullRequestComment,
-  type PullRequestViewerPermissions,
-} from "@t3tools/contracts";
-import {
   PullRequestProviderError,
   type ProviderChangeRequest,
   type ProviderChangeRequestDetail,
@@ -33,6 +26,13 @@ import {
   gitCodePullRequestState,
   gitCodeRepositoryName,
 } from "./gitCodePullRequests.ts";
+import type {
+  PullRequestActor,
+  PullRequestCapabilities,
+  PullRequestComment,
+  PullRequestViewerPermissions,
+} from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
 const KIND = SourceControlProviderKind.make("gitcode");
 

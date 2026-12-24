@@ -3,13 +3,6 @@ import {
   type SurfaceMediaInputChannel,
 } from "@t3tools/client-runtime/surface/surfaceMediaStream";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  formatCleanAppName,
-  type PreviewAnnotationPayload,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import {
@@ -57,6 +50,11 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
 import { COMPUTER_STREAM_ID, useComputerMediaStream } from "./useComputerMediaStream";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { formatCleanAppName } from "@t3tools/contracts/computer";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 
 const POINTER_MOVE_THROTTLE_MS = 16;
 const TEXT_COALESCE_MS = 24;

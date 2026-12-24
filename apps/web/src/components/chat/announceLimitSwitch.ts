@@ -1,5 +1,5 @@
-import type { ModelSelection } from "@t3tools/contracts";
 import { toastManager } from "../ui/toast";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 
 /**
  * Tells the user a message went to another account because the picked one is at its

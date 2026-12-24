@@ -1,5 +1,8 @@
 import type { MenuAction } from "@react-native-menu/menu";
-import type { ThreadPreviewLink, ThreadPreviewLinkState } from "@t3tools/contracts";
+import type {
+  ThreadPreviewLink,
+  ThreadPreviewLinkState,
+} from "@t3tools/contracts/threadPreviewLink";
 
 /** Newest first: the most recently linked preview leads the chip. */
 export function sortPreviewLinksNewestFirst(

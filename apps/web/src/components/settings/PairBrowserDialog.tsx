@@ -1,9 +1,3 @@
-import type {
-  BrowserImportSource,
-  EnvironmentId,
-  ExternalBrowserHostSummary,
-  ExternalBrowserOfflineHost,
-} from "@t3tools/contracts";
 import { part, plural, T, useGT } from "gt-react";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -26,6 +20,12 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { toastManager } from "../ui/toast";
 import { addBrowserExtensionExtraLinks, resolveBrowserExtensionPairingUrl } from "./pairingUrls";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
+import type {
+  ExternalBrowserHostSummary,
+  ExternalBrowserOfflineHost,
+} from "@t3tools/contracts/externalBrowser";
 
 /** Whether a paired browser is this installed one: "Chrome" is "Google Chrome", "Brave" is "Brave Browser". */
 function isSameBrowser(installedName: string, pairedBrowserName: string): boolean {

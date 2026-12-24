@@ -1,4 +1,3 @@
-import type { ThreadPreviewLink, ThreadPreviewLinkState } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -6,6 +5,10 @@ import {
   presentThreadPreviewChip,
   previewLinkMenuActions,
 } from "./threadPreviewLinkPresentation";
+import type {
+  ThreadPreviewLink,
+  ThreadPreviewLinkState,
+} from "@t3tools/contracts/threadPreviewLink";
 
 const older: ThreadPreviewLink = {
   url: "http://nika:5173/",

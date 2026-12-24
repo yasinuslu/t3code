@@ -1,6 +1,5 @@
-import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts";
-
 import { shortcutLabelForCommand } from "../keybindings";
+import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 
 export interface ShortcutRow {
   readonly label: string;
