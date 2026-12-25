@@ -108,6 +108,16 @@ describe("rankBalancedAccounts", () => {
     expect(first(70)).toBe(claude2);
   });
 
+  it("keeps a full account that may go into overage, after one with quota left", () => {
+    const { ranked } = rank([
+      provider(claude, "claudeAgent", {}, [
+        { ...usageWindow("monthly", 100), overageAllowed: true },
+      ]),
+      provider(claude2, "claudeAgent", {}, [usageWindow("monthly", 90)]),
+    ]);
+    expect(ranked.map((account) => account.instance.instanceId)).toEqual([claude2, claude]);
+  });
+
   it("skips limited accounts, by a full window or a limit a turn hit", () => {
     const providers = [
       provider(claude, "claudeAgent", {}, [
