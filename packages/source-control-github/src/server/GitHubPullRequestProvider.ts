@@ -325,7 +325,7 @@ export const make = Effect.gen(function* () {
     timeToLive: (exit) => (Exit.isSuccess(exit) ? SEARCH_COVERAGE_TTL : Duration.zero),
   });
   const coverageOf = (
-    input: Parameters<NonNullable<PullRequestProviderApi["listChangeRequestsAcross"]>>[0],
+    input: { readonly cwd: string; readonly host: string; readonly viewer: string },
     credentialKey: string,
     repository: string,
   ) =>
@@ -523,6 +523,9 @@ export const make = Effect.gen(function* () {
           query: input.query,
           cursor: input.cursor,
           filters: input.filters,
+          searchCovers: Effect.flatMap(GitHubCredentials.CredentialContext, (context) =>
+            Cache.get(searchCoverage, coverageOf(input, context?.key ?? "", input.repository)),
+          ),
         })
         .pipe(
           Effect.mapError(fail("listChangeRequests")),
