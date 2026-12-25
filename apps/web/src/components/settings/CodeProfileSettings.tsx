@@ -33,7 +33,6 @@ import { loadPreferenceForWeight, loadPreferences } from "./LoadBalancingSetting
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { getProviderVersionLabel } from "@t3tools/client-runtime/provider-status";
-import { PROVIDER_STATUS_STYLES } from "./providerStatus";
 import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderCodeProfile } from "@t3tools/contracts/server";
 import type { CodeProfile, CodeProfileBalancedAccount } from "@t3tools/contracts/settings";
@@ -51,17 +50,26 @@ export function codeProfileHeadline(status: ServerProviderCodeProfile | undefine
   return "Needs attention";
 }
 
+const STATUS_DOT_CLASS_NAMES = {
+  ready: "bg-success",
+  warning: "bg-warning",
+  error: "bg-destructive",
+  disabled: "bg-muted-foreground/50",
+} as const;
+
 function StatusDot({ status }: { readonly status: ServerProviderCodeProfile | undefined }) {
-  const key = status?.status;
-  if (key !== "warning" && key !== "error") return null;
   return (
     <span
-      className={cn("size-1.5 shrink-0 rounded-full", PROVIDER_STATUS_STYLES[key].dot)}
+      className={cn(
+        "size-1.5 shrink-0 rounded-full",
+        STATUS_DOT_CLASS_NAMES[status?.status ?? "disabled"],
+      )}
       aria-hidden
     />
   );
 }
 
+/** Beside the providers, indented under the instance that uses it. Matches `ProviderInstanceRow`. */
 export function CodeProfileListRow({
   name,
   profile,
@@ -79,52 +87,46 @@ export function CodeProfileListRow({
 }) {
   const versionLabel = getProviderVersionLabel(version);
   return (
-    <div
-      data-slot="settings-row"
+    <button
+      type="button"
       data-code-profile={name}
+      aria-label={`Select code profile ${name}`}
+      aria-current={selected ? "true" : undefined}
+      title={profile.root}
+      onClick={onSelect}
       className={cn(
-        "group flex min-h-18 items-center gap-3 py-3 pr-3 pl-7 transition-colors sm:pr-4 sm:pl-8",
-        selected ? "bg-muted/45" : "hover:bg-muted/25",
+        "flex w-56 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @min-[48rem]/providers:w-full @min-[48rem]/providers:pl-6",
+        selected
+          ? "bg-foreground/[0.08] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+          : "hover:bg-foreground/[0.04]",
       )}
     >
-      <div className="pointer-events-none relative flex min-w-0 flex-1 items-start gap-3 rounded-md text-left">
-        <button
-          type="button"
-          className="pointer-events-auto absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={onSelect}
-          aria-label={`Select code profile ${name}`}
-          aria-pressed={selected}
-        />
+      <span className="flex w-8 shrink-0 justify-center">
         <ProviderInstanceIcon
           driverKind={CLAUDE_DRIVER}
           displayName={name}
           className="size-5"
           iconClassName="size-4 text-foreground/80"
         />
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-medium text-foreground">{name}</span>
-            <Badge variant="outline" size="sm" className="shrink-0">
-              profile
-            </Badge>
-            {versionLabel ? (
-              <code className="max-w-24 shrink-0 truncate text-xs text-muted-foreground">
-                {versionLabel}
-              </code>
-            ) : null}
-          </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-xs leading-normal text-muted-foreground/80">
-            <StatusDot status={status} />
-            <span className="line-clamp-1 [overflow-wrap:anywhere]">
-              {codeProfileHeadline(status)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 truncate text-sm font-medium text-foreground">{name}</span>
+          <Badge variant="outline" size="sm" className="shrink-0">
+            profile
+          </Badge>
+          {versionLabel ? (
+            <span className="max-w-24 shrink-0 truncate text-xs text-muted-foreground tabular-nums">
+              {versionLabel}
             </span>
-          </span>
-          <span className="mt-0.5 block truncate font-mono text-2xs text-muted-foreground/70">
-            {profile.root}
-          </span>
+          ) : null}
         </span>
-      </div>
-    </div>
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <StatusDot status={status} />
+          <span className="min-w-0 truncate">{codeProfileHeadline(status)}</span>
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -138,8 +140,14 @@ export function AddCodeProfileListRow({
   readonly onSelect: () => void;
 }) {
   return (
-    <div className={cn("py-1.5 pr-3 pl-7 sm:pr-4 sm:pl-8", selected && "bg-muted/45")}>
-      <Button size="xs" variant="ghost-muted" disabled={disabled} onClick={onSelect}>
+    <div className="shrink-0 self-center @min-[48rem]/providers:self-start @min-[48rem]/providers:pl-6">
+      <Button
+        size="xs"
+        variant="ghost-muted"
+        aria-current={selected ? "true" : undefined}
+        disabled={disabled}
+        onClick={onSelect}
+      >
         <PlusIcon />
         Add code profile
       </Button>
