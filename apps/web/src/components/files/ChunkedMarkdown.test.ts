@@ -132,3 +132,12 @@ it("cuts inside a wrapper around the whole file, and shows one huge block as tex
   expect(wrappers.filter(({ node }) => node.properties.id !== undefined)).toHaveLength(1);
   expect(pieces.flatMap((piece) => piece.plainText ?? [])).toEqual([code.trimEnd()]);
 });
+
+it("keeps t3 components in a file, and only while they are turned on", () => {
+  const body = '{"tone":"info","title":"Note"}';
+  const file = `# Report\n\n<t3-callout>\n${body}\n</t3-callout>\n\n${filler}End\n`;
+  const slots = (on: boolean) =>
+    find(markdownPieces(file, false, on), (node) => node.properties.dataT3Element === "t3-callout");
+  expect(slots(true).map(({ node }) => String(node.properties.dataT3Body).trim())).toEqual([body]);
+  expect(slots(false)).toEqual([]);
+});
