@@ -929,7 +929,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "CLAUDE_CONFIG_DIR command",
         description:
-          "Shell command run in the project folder that prints the config directory to use there. Ignored when CLAUDE_CONFIG_DIR path is set.",
+          "Shell command run in the project folder that prints the config directory to use there. Ignored when Config folder is set.",
         providerSettingsForm: {
           placeholder: "e.g. my-wrapper --print-dir",
           clearWhenEmpty: "omit",
