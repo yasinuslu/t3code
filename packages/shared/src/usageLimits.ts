@@ -67,6 +67,7 @@ export function exhaustedUsageWindow(
   const exhausted = windows.filter(
     (window) =>
       !(hasClaudePlanWindows && window.id === "monthly_spend") &&
+      window.overageAllowed !== true &&
       (window.usedPercent ?? 0) >= 100 &&
       (model == null || window.modelIds === undefined || window.modelIds.includes(model)) &&
       (model == null ||
@@ -1099,10 +1100,8 @@ export function windowAppliesToModel(
 }
 
 /**
- * The exhausted window that keeps `model` from running on this account until
- * it resets, or null when the account has room. With several, the one that
- * resets last. A window without a future reset time never counts: nothing
- * says when the account would be usable again.
+ * The exhausted window that resets last and keeps `model` from running until then, or null. One
+ * without a future reset, or that the account may work past at extra cost, never counts.
  */
 export function exhaustedLimitWindow(
   limits: ServerProviderUsageLimits | undefined,
@@ -1113,6 +1112,7 @@ export function exhaustedLimitWindow(
   let blockingReset = 0;
   for (const window of limits?.windows ?? []) {
     const resetsAt = resetMillis(window);
+    if (window.overageAllowed === true) continue;
     if (window.usedPercent < 100 || resetsAt === null || resetsAt <= now) continue;
     if (!windowAppliesToModel(window, model)) continue;
     if (resetsAt > blockingReset) {
