@@ -1225,6 +1225,8 @@ export const make = Effect.gen(function* () {
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
     const shouldHideOnClose = Effect.gen(function* () {
+      // Closing a profile window ends it; only the main window has the tray to come back from.
+      if (profile !== null) return false;
       if (yield* Ref.get(desktopState.quitting)) return false;
       return yield* Ref.get(desktopState.closeToTray);
     });
