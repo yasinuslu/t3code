@@ -9699,7 +9699,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               sessionId: nativeThreadId,
               agentId: taskId,
               dir: context.input.runtimePolicy.cwd,
-              environment: adapterOptions.environment,
+              environment: sessionEnvironment,
               threadId: context.input.threadId,
               providerSessionId: input.providerSessionId,
             })
@@ -9736,7 +9736,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               sessionId: resume.nativeThreadId,
               agentId: resume.taskId,
               dir: resume.context.input.runtimePolicy.cwd,
-              environment: adapterOptions.environment,
+              environment: sessionEnvironment,
               threadId: resume.context.input.threadId,
               providerSessionId: input.providerSessionId,
             })
@@ -18718,7 +18718,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ),
             ),
           );
-          for (const group of claudeProjectsOwnFirst(projects, session.cwd)) {
+          for (const group of claudeProjectsOwnFirst(projects, sessionState.current.cwd)) {
             const transcripts = yield* Effect.filter(
               group.map((project) => path.join(projectsDir, project, `${nativeThreadId}.jsonl`)),
               (transcript) => fileSystem.exists(transcript).pipe(Effect.orElseSucceed(() => false)),

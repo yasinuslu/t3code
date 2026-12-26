@@ -55,7 +55,7 @@ import {
 } from "./composerDrafts.ts";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { readNewChatSeed } from "./newThreadProject.ts";
-import { readPreferences, savePreferences } from "./preferences.ts";
+import { preferencesAtom, readPreferences, savePreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import {
@@ -422,6 +422,7 @@ export const newChatCleanBlockReasonAtom = Atom.make((get) => {
     defaultNewThreadModel(
       config,
       get(environmentProjects.projectAtom({ environmentId, projectId })),
+      get(preferencesAtom).lastModelSelection,
     );
   return cleanContextBlockReason(
     config,
