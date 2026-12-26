@@ -261,7 +261,7 @@ it("keeps keyboard focus on the options when an answer moves to the next questio
 
   const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
   elsewhere.element().focus();
-  await userEvent.keyboard("1");
+  await userEvent.keyboard("{Alt>}1{/Alt}");
   await act(() => vi.advanceTimersByTime(200));
   await expect.element(screen.getByText("Choose for question 3")).toBeVisible();
   await expect.element(elsewhere).toHaveFocus();
