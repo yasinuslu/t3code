@@ -180,6 +180,23 @@ describe("queued message file edits", () => {
     );
   });
 
+  it("loads an app mention into the edit draft", () => {
+    const app = {
+      version: 1 as const,
+      kind: "app" as const,
+      contextId: ComposerContextId.make("app-calendar"),
+      environmentId,
+      label: "Calendar",
+      name: "Calendar",
+    };
+    const loaded = hydrateQueuedEditContext({
+      threadId: threadTarget.threadId,
+      sentText: `${formatComposerContextReference(app)} check this`,
+      context: { version: 1, records: [app] },
+    });
+    expect(loaded.environmentContexts).toEqual([app]);
+  });
+
   it("loads the records an older saved edit lacks, except those whose chip was deleted", () => {
     const store = useComposerDraftStore.getState();
     const records = [comment("kept"), comment("deleted")];
