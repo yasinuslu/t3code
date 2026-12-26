@@ -1,3 +1,4 @@
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import {
   backgroundCommandStatusLabel,
   type BackgroundCommand,
@@ -163,7 +164,10 @@ function BackgroundCommandDetails(props: {
               {" · "}
               <span
                 ref={tickTextContent(
-                  (nowMs) => formatDuration(Math.max(1_000, nowMs - startedAtMs)),
+                  (nowMs) =>
+                    formatDuration(
+                      Math.max(1_000, toServerClock(target.environmentId, nowMs) - startedAtMs),
+                    ),
                   true,
                 )}
                 className="tabular-nums"

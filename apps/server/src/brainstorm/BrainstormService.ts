@@ -28,6 +28,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
 import { selectionForProfile } from "@t3tools/shared/accountBalancing";
+import { replaceHiddenModel } from "@t3tools/shared/listedModels";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -654,9 +655,13 @@ export const make = Effect.gen(function* () {
         (left, right) =>
           DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
       )[0];
-    const modelSelection: ModelSelection = resolveProjectSettings(settings, project.id, project)
-      .settings.defaultModelSelection ??
-      settings.defaultModelSelection ??
+    const providers = yield* providerRegistry.getProviders;
+    const modelSelection: ModelSelection = replaceHiddenModel(
+      { settings, providers },
+      project.id,
+      resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection ??
+        settings.defaultModelSelection,
+    ) ??
       recent?.modelSelection ?? {
         instanceId: ProviderInstanceId.make("codex"),
         model: DEFAULT_MODEL,
@@ -665,7 +670,7 @@ export const make = Effect.gen(function* () {
     // profile guard refuses every turn; manager chats are never rebalanced.
     return selectionForProfile({
       selection: modelSelection,
-      providers: yield* providerRegistry.getProviders,
+      providers,
       profile,
       accounts:
         profile === null ? undefined : settings.codeProfiles[profile]?.accountBalancing?.accounts,
