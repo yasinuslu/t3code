@@ -1,3 +1,4 @@
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   deriveBackgroundCommands,
@@ -107,7 +108,10 @@ export function BackgroundCommandsPanel(props: {
                 {command.running && startedAtMs !== null ? (
                   <span
                     ref={tickTextContent(
-                      (nowMs) => formatDuration(Math.max(1_000, nowMs - startedAtMs)),
+                      (nowMs) =>
+                        formatDuration(
+                          Math.max(1_000, toServerClock(props.environmentId, nowMs) - startedAtMs),
+                        ),
                       true,
                     )}
                     className="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground"
