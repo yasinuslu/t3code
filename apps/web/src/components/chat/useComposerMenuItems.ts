@@ -74,6 +74,7 @@ const COMPOSER_APP_IDLE_LIMIT = 4;
 const COMPOSER_APP_PREFIX_RE = /^apps?(?::|\s|$)(.*)$/i;
 const KNOWN_BROWSER_APP_RE =
   /\b(?:google\s*chrome|chromium|arc|brave|microsoft\s*edge|vivaldi|opera|dia|firefox|zen\s*browser|safari)\b/i;
+const WRAPPED_COMMAND_DESCRIPTION = msg("Open your T3 Code Wrapped 2026");
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
@@ -395,6 +396,13 @@ export function useComposerMenuItems({
           command: "model",
           label: "/model",
           description: messages(MODEL_COMMAND_DESCRIPTION),
+        },
+        {
+          id: "slash:wrapped",
+          type: "slash-command",
+          command: "wrapped",
+          label: "/wrapped",
+          description: messages(WRAPPED_COMMAND_DESCRIPTION),
         },
         ...(secretAvailable
           ? ([

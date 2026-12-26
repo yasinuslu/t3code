@@ -26,10 +26,7 @@ import {
   OrchestrationMessageContext,
 } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import {
-  ProviderOptionSelection as ProviderOptionSelectionSchema,
-  type ProviderOptionSelection,
-} from "@t3tools/contracts/model";
+import { ModelOptionMemory } from "@t3tools/client-runtime/model-option-memory";
 import {
   ModelSelection as ModelSelectionSchema,
   type ModelSelection,
@@ -40,6 +37,10 @@ import {
   type ProviderInteractionMode,
   type RuntimeMode,
 } from "@t3tools/contracts/providerPolicy";
+import {
+  ThreadGroup as ThreadGroupSchema,
+  type ThreadGroup,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -545,6 +546,8 @@ export interface ComposerDraft {
   readonly cleanContext?: boolean;
   readonly workspaceSelection?: ComposerDraftWorkspaceSelection;
   readonly project?: ComposerDraftProject;
+  /** A new task started from a group heading: its thread joins this group. */
+  readonly group?: ThreadGroup;
 }
 
 export interface ComposerDraftProject {
@@ -588,6 +591,7 @@ export type ComposerDraftSettingsUpdate = Pick<
   | "cleanContext"
   | "workspaceSelection"
   | "project"
+  | "group"
 >;
 
 const ComposerDraftWorkspaceSelectionSchema = Schema.Struct({
@@ -624,16 +628,12 @@ const ComposerDraftSchema = Schema.Struct({
   cleanContext: Schema.optional(Schema.Boolean),
   workspaceSelection: Schema.optional(ComposerDraftWorkspaceSelectionSchema),
   project: Schema.optional(ComposerDraftProjectSchema),
+  group: Schema.optional(ThreadGroupSchema),
 });
 
 const decodeComposerDraft = Schema.decodeUnknownOption(ComposerDraftSchema);
 const decodeModelSelection = Schema.decodeUnknownOption(ModelSelectionSchema);
-const decodeModelOptionMemory = Schema.decodeUnknownOption(
-  Schema.Record(
-    Schema.String,
-    Schema.Record(Schema.String, Schema.Array(ProviderOptionSelectionSchema)),
-  ),
-);
+const decodeModelOptionMemory = Schema.decodeUnknownOption(ModelOptionMemory);
 
 const PersistedDraftsSchema = Schema.Struct({
   drafts: Schema.Record(Schema.String, Schema.Unknown),
@@ -719,11 +719,7 @@ export const stickyComposerModelSelectionAtom = Atom.make<ModelSelection | null>
   Atom.withLabel("mobile:sticky-composer-model-selection"),
 );
 
-export type ModelOptionMemoryState = Readonly<
-  Record<string, Readonly<Record<string, ReadonlyArray<ProviderOptionSelection>>>>
->;
-
-export const modelOptionMemoryAtom = Atom.make<ModelOptionMemoryState>({}).pipe(
+export const modelOptionMemoryAtom = Atom.make<ModelOptionMemory>({}).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:model-option-memory"),
 );
@@ -820,7 +816,7 @@ function restoreMissingComposerFileReferences(
     }
     const key = `${record.kind}:${record.contextId}`;
     if (referenced.has(key)) continue;
-    text += `${text.length > 0 && !/\s$/.test(text) ? " " : ""}${formatComposerContextReference(record)} `;
+    text += `${leadingBoundary(text, text.length)}${formatComposerContextReference(record)} `;
     referenced.add(key);
     changed = true;
   }
@@ -955,7 +951,7 @@ export function decodePersistedComposerState(value: unknown): {
   readonly drafts: Record<string, ComposerDraft>;
   readonly unreadableDrafts: ReadonlyArray<UnreadableSavedDraft>;
   readonly stickyModelSelection: ModelSelection | null;
-  readonly modelOptionMemory: ModelOptionMemoryState;
+  readonly modelOptionMemory: ModelOptionMemory;
   readonly cloudDrafts: ComposerCloudDraftState;
 } {
   const parsed = decodePersistedComposerDraftsDocument(value);
@@ -988,7 +984,7 @@ export function decodePersistedComposerState(value: unknown): {
     stickyModelSelection: Option.getOrNull(decodeModelSelection(parsed.stickyModelSelection)),
     modelOptionMemory: Option.getOrElse(
       decodeModelOptionMemory(parsed.modelOptionMemory),
-      (): ModelOptionMemoryState => ({}),
+      (): ModelOptionMemory => ({}),
     ),
     cloudDrafts: {
       accountId: parsed.cloudAccountId ?? null,
@@ -1647,8 +1643,7 @@ export function setComposerDraftText(draftKey: string, value: string): void {
 
 export function insertComposerCitation(draftKey: string, citation: AssistantCitation) {
   const target = captureComposerDraftInsertion(draftKey);
-  const prefix = target.start > 0 && !/\s/.test(target.text[target.start - 1]!) ? " " : "";
-  const value = `${prefix}${serializeAssistantCitation(citation)} `;
+  const value = `${leadingBoundary(target.text, target.start)}${serializeAssistantCitation(citation)} `;
   const text = target.text.slice(0, target.start) + value + target.text.slice(target.end);
   if (!assistantCitationDraftWithinLimit(text)) return false;
   insertComposerDraftText(draftKey, value, target);
@@ -2048,6 +2043,7 @@ export function clearComposerDraftContentState(
     workspaceSelection,
     cleanContext,
     project: _project,
+    group: _group,
     ...retained
   } = existing;
   const draft = {
@@ -2349,10 +2345,10 @@ export function removeComposerDraftsForEnvironment(
   );
 }
 
-export function createNewTaskDraft(project: {
-  readonly environmentId: EnvironmentId;
-  readonly projectId: ProjectId;
-}): string {
+export function createNewTaskDraft(
+  project: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
+  group?: ThreadGroup,
+): string {
   const draftKey = newTaskDraftKey(newDraftId());
   const stamp: ComposerDraftProject = {
     environmentId: project.environmentId,
@@ -2361,7 +2357,7 @@ export function createNewTaskDraft(project: {
   };
   updateComposerDrafts((current) => ({
     ...current,
-    [draftKey]: { ...EMPTY_DRAFT, project: stamp },
+    [draftKey]: { ...EMPTY_DRAFT, project: stamp, ...(group ? { group } : {}) },
   }));
   return draftKey;
 }

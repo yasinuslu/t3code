@@ -114,7 +114,7 @@ export const make = Effect.gen(function* () {
     const cwd = shell.worktreePath ?? Option.getOrUndefined(project)?.workspaceRoot;
     if (cwd === undefined)
       return yield* new PreviewEnvironmentError({ reason: "thread-not-found" });
-    const file = yield* loader.load(cwd);
+    const file = yield* loader.load(cwd).pipe(Effect.mapError(unavailable));
     const command = Option.getOrUndefined(file)?.preview?.[which];
     if (command === undefined) {
       return yield* new PreviewEnvironmentError({ reason: "no-preview-command", detail: which });
