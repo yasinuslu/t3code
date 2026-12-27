@@ -7141,6 +7141,8 @@ const CLAUDE_BOOKKEEPING_TOOL_NAMES = new Set([
   "ToolSearch",
   "SendUserMessage",
   `mcp__t3-code__${SEND_TO_USER_TOOL_NAME}`,
+  "mcp__t3-code__elements_describe",
+  "mcp__t3-code__render_component",
 ]);
 // A forked skill's or stopped agent's notification summary only repeats its title.
 function claudeNotificationResult(
