@@ -7514,8 +7514,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const settingsTaskOutputRoots = Effect.fn("ClaudeAdapter.settingsTaskOutputRoots")(function* (
     cwd: string | null,
     launchArgSettings: ClaudeSdkSettings | undefined,
+    home: ClaudeSessionHome = instanceHome,
   ) {
-    const files = [path.join(homePath, "settings.json")];
+    const files = [path.join(home.path, "settings.json")];
     for (const managed of claudeManagedSettingsPaths(
       path,
       hostPlatform,
@@ -17705,7 +17706,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               resolvedTurnCwd,
               hostPlatform,
             ),
-            fallbackTaskOutputRoots: settingsTaskOutputRoots(resolvedTurnCwd, launchArgSettings),
+            fallbackTaskOutputRoots: settingsTaskOutputRoots(
+              resolvedTurnCwd,
+              launchArgSettings,
+              sessionHome,
+            ),
             emittedMessageUuids: new Set(),
             transcriptPath: undefined,
             hasSkillHooks: false,
