@@ -296,7 +296,7 @@ const ThreadUpdateTool = Tool.make("t3_thread_update", {
 
 const ThreadSendTool = Tool.make("t3_thread_send", {
   description:
-    "Message within your modes. For readOnly, message the parent. auto starts, steers or queues. queue adds a turn, steer delivers between calls, restart interrupts first. Sending to a finished child starts a new task (taskId). Cite its exact link.",
+    "Message within your modes. For readOnly, message the parent. auto starts, steers or queues. queue adds later work after its turn, steer delivers between calls, restart interrupts first. Sending to a finished child starts a new task (taskId). Cite its exact link.",
   parameters: OrchestratorMcpThreadSendInput,
   success: OrchestratorMcpThreadSendResult,
   failure: OrchestratorMcpFailure,
