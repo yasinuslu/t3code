@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "./usageLimits.ts";
+import {
+  applyUsageLimitsUpdate,
+  keepLimitsReportedByTurns,
+  resolveUsageLimitsAfterProbe,
+} from "./usageLimits.ts";
 
 const checkedAt = "2026-09-03T12:00:00.000Z";
 const session = {
@@ -117,5 +121,39 @@ describe("resolveUsageLimitsAfterProbe", () => {
     expect(resolveUsageLimitsAfterProbe({ published, probed: failed })).toBe(published);
     expect(resolveUsageLimitsAfterProbe({ published, probed: unsupported })).toBe(unsupported);
     expect(resolveUsageLimitsAfterProbe({ published: undefined, probed: failed })).toBe(failed);
+  });
+
+  it("shows limits that only turns report, and keeps them through probes until they reset", () => {
+    const probe = (at: string) => ({
+      checkedAt: at,
+      windows: [],
+      reportedByTurns: true as const,
+      unavailable: { reason: "unsupported" as const },
+    });
+    const live = applyUsageLimitsUpdate({
+      previous: probe(checkedAt),
+      checkedAt: "2026-09-03T12:00:05.000Z",
+      update: { windows: [session] },
+    });
+    expect(live).toEqual({
+      checkedAt: "2026-09-03T12:00:05.000Z",
+      windows: [session],
+      reportedByTurns: true,
+    });
+    const beforeReset = probe("2026-09-03T13:00:00.000Z");
+    expect(resolveUsageLimitsAfterProbe({ published: live, probed: beforeReset })).toBe(live);
+    const failed = { checkedAt, windows: [], unavailable: { reason: "probeFailed" as const } };
+    expect(resolveUsageLimitsAfterProbe({ published: live, probed: failed })).toBe(live);
+    expect(keepLimitsReportedByTurns(live, undefined)).toBe(live);
+    const beforeAnyProbe = applyUsageLimitsUpdate({
+      previous: undefined,
+      checkedAt,
+      update: { windows: [session] },
+    });
+    expect(
+      resolveUsageLimitsAfterProbe({ published: beforeAnyProbe, probed: beforeReset }),
+    ).toEqual({ checkedAt, windows: [session], reportedByTurns: true });
+    const afterReset = probe("2026-09-03T14:00:01.000Z");
+    expect(resolveUsageLimitsAfterProbe({ published: live, probed: afterReset })).toBe(afterReset);
   });
 });

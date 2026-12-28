@@ -380,6 +380,14 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
   return endpoint && !local ? endpoint : `${environmentId}:${source.id}`;
 }
 
+interface LimitAccountInstance {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly environmentLabel: string;
+  readonly displayName: string | null;
+  readonly accentColor: string | undefined;
+}
+
 export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
@@ -388,6 +396,8 @@ export interface LimitAccount {
   readonly namedBy?:
     | { readonly environmentId: EnvironmentId; readonly instanceId: ProviderInstanceId }
     | undefined;
+  /** Every provider instance signed in to this account; absent for hub accounts. */
+  readonly instances?: readonly LimitAccountInstance[] | undefined;
   readonly email: string | undefined;
   readonly plan: string | undefined;
   readonly accentColor: string | undefined;
@@ -494,6 +504,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       namedBy,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
+      instances: [...(previous.instances ?? []), ...(next.instances ?? [])],
       environments,
       sourceLabel: environments.length > 0 ? null : (previous.sourceLabel ?? next.sourceLabel),
       redeem:
@@ -517,6 +528,15 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         driver: provider.driver,
         displayName: provider.displayName?.trim() || null,
         namedBy: { environmentId, instanceId: provider.instanceId },
+        instances: [
+          {
+            environmentId,
+            instanceId: provider.instanceId,
+            environmentLabel: label,
+            displayName: provider.displayName?.trim() || null,
+            accentColor: provider.accentColor,
+          },
+        ],
         email: provider.auth.email,
         plan: provider.auth.label,
         accentColor: provider.accentColor,
@@ -765,6 +785,98 @@ export function collectLimitPools(
     );
     return { driver, accounts: sorted, windows: poolWindows(sorted, now) };
   });
+}
+
+/** One entry per provider name signed in to the account, each with only its own environments. */
+function separateLimitAccount(account: LimitAccount): readonly LimitAccount[] {
+  const byName = Map.groupBy(account.instances ?? [], (instance) =>
+    (instance.displayName ?? "").toLowerCase(),
+  );
+  if (byName.size < 2) return [account];
+  return [...byName.values()].map((instances, index) => {
+    const first = instances[0]!;
+    return {
+      ...account,
+      key: index === 0 ? account.key : `${account.key}:${first.environmentId}:${first.instanceId}`,
+      displayName: first.displayName,
+      namedBy: { environmentId: first.environmentId, instanceId: first.instanceId },
+      accentColor: first.accentColor,
+      environments: account.environments.filter(({ environmentId }) =>
+        instances.some((instance) => instance.environmentId === environmentId),
+      ),
+    };
+  });
+}
+
+/** The Limits page: every provider on its own, never averaged with another account of its driver. */
+export function collectLimitSections(
+  presentations: LimitPresentations,
+  now: number,
+): ReadonlyArray<LimitPool & { readonly account: LimitAccount }> {
+  const byDriver = Map.groupBy(
+    collectLimitAccounts(presentations).flatMap(separateLimitAccount),
+    (account) => account.driver,
+  );
+  return [...byDriver.values()]
+    .flat()
+    .flatMap((account) => collectLimitPools([account], now).map((pool) => ({ ...pool, account })));
+}
+
+export interface UnreadLimitProvider {
+  readonly key: string;
+  readonly driver: ServerProvider["driver"];
+  readonly displayName: string | null;
+  readonly environments: readonly string[];
+  readonly reason: "signedOut" | "nextTurn" | "unsupported" | "unreported";
+}
+
+/** Providers the Limits page would otherwise leave out without a word. */
+export function collectUnreadLimitProviders(
+  presentations: LimitPresentations,
+): readonly UnreadLimitProvider[] {
+  const unread = new Map<string, UnreadLimitProvider>();
+  const shown = new Set(
+    collectLimitAccounts(presentations).flatMap(({ driver, email }) =>
+      email ? [`${driver}:${email.toLowerCase()}`] : [],
+    ),
+  );
+  for (const presentation of presentations.values()) {
+    for (const provider of presentation.serverConfig?.providers ?? []) {
+      if (!provider.enabled || !provider.installed || !isProviderAvailable(provider)) continue;
+      // A usage hub can report an account its own provider cannot read.
+      const email = provider.auth.email?.toLowerCase();
+      if (email && shown.has(`${provider.driver}:${email}`)) continue;
+      const limits = provider.usageLimits;
+      // A message is already a notice, and an external usage link has its own card.
+      const silent =
+        limits?.unavailable?.reason === "unsupported" &&
+        !limits.unavailable.message &&
+        !limits.externalUsage;
+      const reason =
+        provider.auth.status === "unauthenticated"
+          ? "signedOut"
+          : limits === undefined
+            ? "unreported"
+            : !silent
+              ? null
+              : limits.reportedByTurns
+                ? "nextTurn"
+                : "unsupported";
+      if (reason === null) continue;
+      const displayName = provider.displayName?.trim() || null;
+      const key = `${provider.driver}:${(displayName ?? "").toLowerCase()}:${reason}`;
+      unread.set(key, {
+        key,
+        driver: provider.driver,
+        displayName,
+        environments: [
+          ...new Set([...(unread.get(key)?.environments ?? []), presentation.entry.target.label]),
+        ],
+        reason,
+      });
+    }
+  }
+  return [...unread.values()];
 }
 
 function accountSortName(account: LimitAccount): string {

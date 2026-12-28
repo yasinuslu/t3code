@@ -101,4 +101,20 @@ it.layer(NodeServices.layer)("providerStatusCache", (it) => {
       },
     );
   });
+
+  it("restores only the limits that no probe can read again", () => {
+    const fallbackProvider = makeProvider(CODEX_DRIVER);
+    const usageLimits = {
+      checkedAt: "2026-09-03T12:00:00.000Z",
+      windows: [{ id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 21 }],
+    } as const;
+    const hydrate = (limits: ServerProvider["usageLimits"]) =>
+      hydrateCachedProvider({
+        cachedProvider: makeProvider(CODEX_DRIVER, { usageLimits: limits }),
+        fallbackProvider,
+      }).usageLimits;
+    const fromTurns = { ...usageLimits, reportedByTurns: true as const };
+    assert.strictEqual(hydrate(fromTurns), fromTurns);
+    assert.strictEqual(hydrate(usageLimits), undefined);
+  });
 });

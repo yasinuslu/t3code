@@ -100,7 +100,10 @@ export function applyUsageLimitsUpdate(input: {
   readonly checkedAt: string;
 }): ServerProviderUsageLimits | undefined {
   const { previous, update } = input;
-  if (update.windows.length === 0 || previous?.unavailable?.reason === "unsupported") {
+  if (
+    update.windows.length === 0 ||
+    (previous?.unavailable?.reason === "unsupported" && !previous.reportedByTurns)
+  ) {
     return previous;
   }
   const merged = new Map(previous?.windows.map((window) => [window.id, window] as const));
@@ -128,7 +131,11 @@ export function applyUsageLimitsUpdate(input: {
     return previous;
   }
   const unavailable =
-    previous === undefined ? { reason: "probeFailed" as const } : previous.unavailable;
+    previous === undefined
+      ? { reason: "probeFailed" as const }
+      : previous.reportedByTurns
+        ? undefined
+        : previous.unavailable;
   const limits = makeUsageLimits({ checkedAt: input.checkedAt, windows: merged.values() });
   const probe = previous && probes.get(previous.windows);
   probes.set(limits.windows, probe === undefined ? (previous ?? null) : probe);
@@ -136,6 +143,7 @@ export function applyUsageLimitsUpdate(input: {
     ...limits,
     ...(previous?.resetCredits !== undefined ? { resetCredits: previous.resetCredits } : {}),
     ...(previous?.zeroSpendCap ? { zeroSpendCap: true } : {}),
+    ...(previous?.reportedByTurns ? { reportedByTurns: true as const } : {}),
     ...(unavailable !== undefined ? { unavailable } : {}),
   };
 }
@@ -162,6 +170,25 @@ function usageWindowEquals(a: ServerProviderUsageWindow, b: ServerProviderUsageW
   );
 }
 
+/**
+ * Keeps the windows turns reported while probes of the same sign-in read none, until they reset.
+ * `undefined` is a snapshot whose first probe has not finished.
+ */
+export function keepLimitsReportedByTurns(
+  previous: ServerProviderUsageLimits | undefined,
+  next: ServerProviderUsageLimits | undefined,
+): ServerProviderUsageLimits | undefined {
+  if (!previous?.reportedByTurns) return next;
+  if (next === undefined || next.unavailable?.reason === "probeFailed") return previous;
+  if (!next.reportedByTurns || next.windows.length > 0) return next;
+  const windows = previous.windows.filter(
+    (window) =>
+      window.resetsAt === undefined || Date.parse(window.resetsAt) > Date.parse(next.checkedAt),
+  );
+  if (windows.length === 0) return next;
+  return windows.length === previous.windows.length ? previous : { ...previous, windows };
+}
+
 export function resolveUsageLimitsAfterProbe(input: {
   readonly published: ServerProviderUsageLimits | undefined;
   readonly probed: ServerProviderUsageLimits | undefined;
@@ -175,6 +202,12 @@ export function resolveUsageLimitsAfterProbe(input: {
     );
   }
   if (!published) return probed;
+  if (probed && published.reportedByTurns) return keepLimitsReportedByTurns(published, probed);
+  if (probed?.reportedByTurns && published.unavailable?.reason === "probeFailed") {
+    // Turns can report before the first probe says that only they can.
+    const { unavailable: _unavailable, ...reported } = published;
+    return keepLimitsReportedByTurns({ ...reported, reportedByTurns: true }, probed);
+  }
   const previous = probes.get(published.windows);
   if (
     published.unavailable &&

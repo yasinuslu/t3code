@@ -3,7 +3,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { expect, it } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
@@ -77,8 +77,10 @@ it.each([
   );
 
   const popoverBadge = async (segment: RegExp, left: string) => {
+    // Each account has its own row, and an open popover can cover the next one.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => page.getByRole("dialog").query()).toBeNull();
     await screen.getByRole("button", { name: segment }).first().hover();
-    // The outgoing segment's panel stays mounted while the shared popover moves.
     const panel = () => page.getByRole("dialog").query()?.querySelector("[data-current]");
     await expect.poll(() => panel()?.textContent).toContain(left);
     return panel()?.querySelector("[aria-hidden]:not(svg)")?.textContent;
