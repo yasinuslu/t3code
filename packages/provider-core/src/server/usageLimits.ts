@@ -179,23 +179,21 @@ export function keepLastReadLimits(
   next: ServerProviderUsageLimits | undefined,
 ): ServerProviderUsageLimits | undefined {
   if (!previous || (previous.windows.length === 0 && !previous.reportedByTurns)) return next;
-  if (next === undefined) return previous;
-  const failed = next.unavailable?.reason === "probeFailed";
+  const failed = next?.unavailable?.reason === "probeFailed";
   const onlyTurnsReport =
-    previous.reportedByTurns && next.reportedByTurns && next.windows.length === 0;
-  if (!failed && !onlyTurnsReport) return next;
-  const current = previous.windows.filter(
+    previous.reportedByTurns && next?.reportedByTurns && next.windows.length === 0;
+  if (next !== undefined && !failed && !onlyTurnsReport) return next;
+  const windows = previous.windows.filter(
     (window) =>
-      window.resetsAt === undefined || Date.parse(window.resetsAt) > Date.parse(next.checkedAt),
+      next === undefined ||
+      window.resetsAt === undefined ||
+      Date.parse(window.resetsAt) > Date.parse(next.checkedAt),
   );
-  if (next.windows.length > 0) {
-    const windows = new Map([...current, ...next.windows].map((window) => [window.id, window]));
-    return { ...previous, checkedAt: next.checkedAt, windows: [...windows.values()] };
-  }
-  if (current.length === previous.windows.length) return previous;
-  return current.length > 0 || (failed && previous.reportedByTurns)
-    ? { ...previous, windows: current }
-    : next;
+  if (windows.length === 0 && !(previous.reportedByTurns && !onlyTurnsReport)) return next;
+  if (windows.length === previous.windows.length && !previous.resetCredits) return previous;
+  // A credit can only be redeemed from a read of this run.
+  const { resetCredits: _resetCredits, ...kept } = previous;
+  return { ...kept, windows };
 }
 
 export function resolveUsageLimitsAfterProbe(input: {
