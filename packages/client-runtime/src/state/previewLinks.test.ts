@@ -1,8 +1,9 @@
-import { EnvironmentId, type ThreadPreviewLinkState } from "@t3tools/contracts";
-import { AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { createPreviewLinkStatesWith, previewLinkLabel } from "./previewLinks.ts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadPreviewLinkState } from "@t3tools/contracts/threadPreviewLink";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 const ENVIRONMENT = EnvironmentId.make("environment-preview-links");
 const A = "https://a.pv.example.org";

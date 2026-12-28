@@ -1,5 +1,15 @@
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+
+import * as ServerConfig from "../../../config.ts";
+import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
-  OrchestratorMcpFailure,
   PresentationField,
   PresentationMark,
   PresentationPage,
@@ -8,18 +18,9 @@ import {
   THREAD_PRESENTATION_DOC_MAX_CHARS,
   THREAD_PRESENTATION_FORM_MAX_FIELDS,
   THREAD_PRESENTATION_MAX_PAGES,
-  ThreadId,
-} from "@t3tools/contracts";
-import * as SecureRandom from "effect/crypto/SecureRandom";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
-
-import * as ServerConfig from "../../../config.ts";
-import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
-import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import * as McpInvocationContext from "../../McpInvocationContext.ts";
+} from "@t3tools/contracts/threadPresentation";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 const Title = Schema.String.check(Schema.isMaxLength(120)).annotate({
   description: "A few words naming the page.",

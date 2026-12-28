@@ -17,6 +17,7 @@ export const FORK_FEATURES = [
   "keybindings",
   "peers",
   "liveSteps",
+  "cleanThreads",
 ] as const;
 export type ForkFeature = (typeof FORK_FEATURES)[number];
 
@@ -33,6 +34,7 @@ export const ForkFeatures = Schema.Struct({
   keybindings: featureFlag,
   peers: featureFlag,
   liveSteps: featureFlag,
+  cleanThreads: featureFlag,
 });
 export type ForkFeatures = typeof ForkFeatures.Type;
 
@@ -49,6 +51,7 @@ export const ForkFeaturesPatch = Schema.Struct({
   keybindings: Schema.optionalKey(Schema.Boolean),
   peers: Schema.optionalKey(Schema.Boolean),
   liveSteps: Schema.optionalKey(Schema.Boolean),
+  cleanThreads: Schema.optionalKey(Schema.Boolean),
 });
 export type ForkFeaturesPatch = typeof ForkFeaturesPatch.Type;
 

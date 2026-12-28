@@ -1,10 +1,3 @@
-import type {
-  ContextBreakdown,
-  ContextBreakdownCategory,
-  ContextBreakdownItem,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -14,6 +7,12 @@ import { cn } from "../../lib/utils";
 import { contextBreakdownEnvironment } from "../../state/contextBreakdown";
 import { useEnvironmentQuery } from "../../state/query";
 import { Button } from "../ui/button";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ContextBreakdown,
+  ContextBreakdownCategory,
+  ContextBreakdownItem,
+} from "@t3tools/contracts/contextBreakdown";
 
 const TOP_ITEMS = 5;
 
@@ -123,7 +122,7 @@ function BreakdownBody({ breakdown }: { readonly breakdown: ContextBreakdown }) 
       >
         {segments.map((category) => (
           <span
-            key={`${category.id ?? category.name}`}
+            key={category.id ?? category.name}
             className={cn("h-full", categoryColor(category))}
             style={{ width: `${(category.tokens / Math.max(max, 1)) * 100}%` }}
           />

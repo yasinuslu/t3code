@@ -27,27 +27,8 @@ import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import {
-  type BrainstormMutateTasksInput,
-  type BrainstormOpenInput,
-  type BrainstormOpenResult,
-  BrainstormSpace,
-  BrainstormState,
-  type BrainstormSyncSpacesInput,
-  type BrainstormTaskList,
-  BrainstormError,
-  CommandId,
-  COMMON_PROFILE,
-  DEFAULT_MODEL,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  type ModelSelection,
-  type OrchestrationProjectShell,
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
 import { selectionForProfile } from "@t3tools/shared/accountBalancing";
+import { replaceHiddenModel } from "@t3tools/shared/listedModels";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -84,6 +65,24 @@ import {
   isSettledAfterSuccess,
   makeTurnEndTracker,
 } from "./taskAutoComplete.ts";
+import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  type BrainstormMutateTasksInput,
+  type BrainstormOpenInput,
+  type BrainstormOpenResult,
+  BrainstormSpace,
+  BrainstormState,
+  type BrainstormSyncSpacesInput,
+  type BrainstormTaskList,
+  BrainstormError,
+} from "@t3tools/contracts/brainstorm";
+import { COMMON_PROFILE } from "@t3tools/contracts/environment";
+import { DEFAULT_MODEL } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 
 export const ALL_SPACE_ID = "all";
 
@@ -656,9 +655,13 @@ export const make = Effect.gen(function* () {
         (left, right) =>
           DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
       )[0];
-    const modelSelection: ModelSelection = resolveProjectSettings(settings, project.id, project)
-      .settings.defaultModelSelection ??
-      settings.defaultModelSelection ??
+    const providers = yield* providerRegistry.getProviders;
+    const modelSelection: ModelSelection = replaceHiddenModel(
+      { settings, providers },
+      project.id,
+      resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection ??
+        settings.defaultModelSelection,
+    ) ??
       recent?.modelSelection ?? {
         instanceId: ProviderInstanceId.make("codex"),
         model: DEFAULT_MODEL,
@@ -667,7 +670,7 @@ export const make = Effect.gen(function* () {
     // profile guard refuses every turn; manager chats are never rebalanced.
     return selectionForProfile({
       selection: modelSelection,
-      providers: yield* providerRegistry.getProviders,
+      providers,
       profile,
       accounts:
         profile === null ? undefined : settings.codeProfiles[profile]?.accountBalancing?.accounts,

@@ -1,4 +1,3 @@
-import type { ElementManifest } from "@t3tools/contracts";
 import { toHtml } from "hast-util-to-html";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -6,6 +5,7 @@ import { elementProps } from "@t3tools/shared/elementProps";
 
 import { elementPlainText, localImageRefs, trimPartialElementTag } from "./elementProps";
 import { wordsHast } from "../markdown/wordsHast";
+import type { ElementManifest } from "@t3tools/contracts/elements";
 
 const decision: ElementManifest = {
   tag: "t3-decision",

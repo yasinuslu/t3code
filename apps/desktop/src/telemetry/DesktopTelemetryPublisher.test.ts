@@ -1,15 +1,18 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import type { HostPowerSnapshot } from "@t3tools/contracts/background";
 import * as Deferred from "effect/Deferred";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import type * as Electron from "electron";
 import * as NodeEvents from "node:events";
@@ -18,15 +21,22 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as DesktopLowPowerMode from "./DesktopLowPowerMode.ts";
 import * as DesktopTelemetryPublisher from "./DesktopTelemetryPublisher.ts";
 import * as DesktopRendererHistory from "./DesktopRendererHistory.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
+import { DesktopHostTelemetryMessage } from "@t3tools/contracts/resourceTelemetry";
 
 const layerHistory = Layer.succeed(DesktopRendererHistory.DesktopRendererHistory, {
   register: () => Effect.void,
   recordMetrics: () => Effect.void,
   shutdown: Effect.void,
+  mainRendererGone: Stream.empty,
 });
+
+const decodeMessage = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(DesktopHostTelemetryMessage),
+);
 
 function layerElectronApp(
   metrics: ReadonlyArray<Electron.ProcessMetric>,
@@ -34,7 +44,6 @@ function layerElectronApp(
 ) {
   return Layer.succeed(ElectronApp.ElectronApp, {
     metadata: Effect.die("unexpected metadata read"),
-    name: Effect.succeed("T3 Code"),
     systemLocale: Effect.succeed("en-US"),
     preferredSystemLanguages: Effect.succeed(["en-US"]),
     whenReady: Effect.void,
@@ -50,8 +59,6 @@ function layerElectronApp(
       onMetricsRead();
       return metrics;
     }),
-    setAsDefaultProtocolClient: () => Effect.succeed(true),
-    setDesktopName: () => Effect.void,
     setDockIcon: () => Effect.void,
     appendCommandLineSwitch: () => Effect.void,
     removeCommandLineSwitch: () => Effect.void,
@@ -61,6 +68,68 @@ function layerElectronApp(
 }
 
 describe("DesktopTelemetryPublisher", () => {
+  it.effect("reports low power mode, slows live diagnostics, and samples while a probe hangs", () =>
+    Effect.gen(function* () {
+      const listeners = new Map<string, () => void>();
+      let read: DesktopLowPowerMode.DesktopLowPowerMode["Service"]["read"] = Effect.succeed("true");
+      const layer = DesktopTelemetryPublisher.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerElectronApp([]),
+            layerHistory,
+            Layer.succeed(DesktopLowPowerMode.DesktopLowPowerMode, {
+              read: Effect.suspend(() => read),
+            }),
+            Layer.mock(ElectronShell.ElectronShell, {}),
+            Layer.mock(DesktopShellEnvironment.DesktopShellEnvironment, { updates: Stream.empty }),
+            Layer.mock(ElectronPowerMonitor.ElectronPowerMonitor, {
+              isOnBatteryPower: Effect.succeed(false),
+              getSystemIdleTime: Effect.succeed(0),
+              getSystemIdleState: () => Effect.succeed("active"),
+              getCurrentThermalState: Effect.succeed("nominal" as const),
+              onSimpleEvent: (name, listener) => Effect.sync(() => listeners.set(name, listener)),
+              onThermalStateChange: () => Effect.void,
+              onSpeedLimitChange: () => Effect.void,
+            }),
+          ),
+        ),
+      );
+      const publisher = Context.get(
+        yield* Layer.build(layer),
+        DesktopTelemetryPublisher.DesktopTelemetryPublisher,
+      );
+      const latest = publisher.latest.pipe(Effect.map(Option.getOrThrow));
+      const snapshots = yield* Stream.toPull(publisher.changes);
+      const awaitPower = Effect.fnUntraced(function* (
+        matches: (power: HostPowerSnapshot) => boolean,
+      ) {
+        while (true) {
+          const match = (yield* snapshots).findLast((snapshot) => matches(snapshot.power));
+          if (match) return match;
+        }
+      });
+      yield* publisher.handleControlForSource("live", {
+        version: 1,
+        type: "setDiagnosticsDemand",
+        enabled: true,
+      });
+      const constrained = yield* awaitPower((power) => power.lowPowerMode === "true");
+      yield* TestClock.adjust("14 seconds");
+      assert.equal((yield* latest).sequence, constrained.sequence);
+
+      read = Effect.succeed("false");
+      listeners.get("on-ac")?.();
+      const normal = yield* awaitPower((power) => power.lowPowerMode === "false");
+      yield* TestClock.adjust("3 seconds");
+      assert.equal((yield* latest).sequence, normal.sequence + 3);
+
+      read = Effect.never;
+      yield* TestClock.adjust("30 seconds");
+      listeners.get("suspend")?.();
+      yield* awaitPower((power) => power.suspended);
+    }),
+  );
+
   it.effect(
     "forwards shell discovery while a telemetry sample is pending and stops on scope close",
     () =>
@@ -88,6 +157,9 @@ describe("DesktopTelemetryPublisher", () => {
               layerElectronApp([]),
               layerPower,
               layerHistory,
+              Layer.mock(DesktopLowPowerMode.DesktopLowPowerMode, {
+                read: Effect.succeed("unknown" as const),
+              }),
               Layer.mock(ElectronShell.ElectronShell, {}),
               Layer.succeed(DesktopShellEnvironment.DesktopShellEnvironment, {
                 installIntoProcess: Effect.succeed(true),
@@ -124,6 +196,89 @@ describe("DesktopTelemetryPublisher", () => {
 
         assert.isDefined(closeFiber.pollUnsafe());
       }),
+  );
+
+  it.effect("routes Cua Driver requests and reports through the primary backend", () =>
+    Effect.gen(function* () {
+      const layerPower = Layer.succeed(
+        ElectronPowerMonitor.ElectronPowerMonitor,
+        ElectronPowerMonitor.ElectronPowerMonitor.of({
+          isOnBatteryPower: Effect.succeed(false),
+          getSystemIdleTime: Effect.succeed(0),
+          getSystemIdleState: () => Effect.succeed("active"),
+          getCurrentThermalState: Effect.succeed("nominal"),
+          onSimpleEvent: () => Effect.void,
+          onThermalStateChange: () => Effect.void,
+          onSpeedLimitChange: () => Effect.void,
+        }),
+      );
+      const layer = DesktopTelemetryPublisher.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            layerElectronApp([]),
+            layerPower,
+            layerHistory,
+            Layer.mock(DesktopLowPowerMode.DesktopLowPowerMode, {
+              read: Effect.succeed("unknown" as const),
+            }),
+            Layer.mock(ElectronShell.ElectronShell, {}),
+            Layer.mock(DesktopShellEnvironment.DesktopShellEnvironment, { updates: Stream.empty }),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const publisher = yield* DesktopTelemetryPublisher.DesktopTelemetryPublisher;
+        const decoder = new TextDecoder();
+
+        yield* publisher.handleControlForSource("wsl:Ubuntu", {
+          version: 1,
+          type: "cuaDriverRequest",
+          requestId: "remote",
+          enabled: true,
+        });
+        yield* publisher.handleControlForSource("primary", {
+          version: 1,
+          type: "cuaDriverRequest",
+          requestId: "local",
+          enabled: true,
+        });
+        const cuaRequest = yield* Stream.runHead(publisher.cuaRequests);
+        assert.equal(Option.getOrThrow(cuaRequest).requestId, "local");
+        yield* publisher.removeControlSource("wsl:Ubuntu");
+        yield* publisher.removeControlSource("primary");
+        const detachRequest = Option.getOrThrow(yield* Stream.runHead(publisher.cuaRequests));
+        assert.equal(detachRequest.requestId, "desktop-primary-detached");
+        assert.equal(detachRequest.enabled, false);
+
+        const primaryAttached = yield* Deferred.make<void>();
+        const cuaReportFiber = yield* publisher.encodedForSource("primary").pipe(
+          Stream.mapEffect((bytes) => decodeMessage(decoder.decode(bytes).trim())),
+          Stream.tap((message) =>
+            message.type === "desktopTelemetryHello"
+              ? Deferred.succeed(primaryAttached, undefined)
+              : Effect.void,
+          ),
+          Stream.filter((message) => message.type === "cuaDriverReport"),
+          Stream.runHead,
+          Effect.forkChild,
+        );
+        yield* Deferred.await(primaryAttached);
+        const cuaReport = {
+          version: 1,
+          type: "cuaDriverReport",
+          requestId: "local",
+          status: "ready",
+          mcp: {
+            command: "/driver",
+            args: ["mcp"],
+            environment: [{ name: "SESSION", value: "opaque" }],
+          },
+        } as const;
+        yield* publisher.publishCuaReport(cuaReport);
+        assert.deepEqual(Option.getOrThrow(yield* Fiber.join(cuaReportFiber)), cuaReport);
+      }).pipe(Effect.provide(layer));
+    }),
   );
 });
 

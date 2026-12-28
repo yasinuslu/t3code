@@ -25,6 +25,8 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "wicked-good-xpath",
   "@napi-rs/keyring",
   "@clerk/electron-passkeys",
+  "@trycua/cua-driver",
+  "@ubjs/",
   "node-gyp-build",
   "node-addon-api",
   "bufferutil",
@@ -84,7 +86,7 @@ export function findInlinedExternalPackages(modulePaths: Iterable<string>): {
     moduleCount += 1;
     for (const candidate of modulePath.matchAll(packagePattern)) {
       const name = candidate[1];
-      if (name === undefined || name === ".pnpm") continue;
+      if (name === undefined || name === ".pnpm" || inlinedPackages.has(name)) continue;
       inlinedPackages.add(name);
       if (isExternalCliDependency(name)) inlined.add(name);
     }

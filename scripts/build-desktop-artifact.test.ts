@@ -1,5 +1,6 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Tests use Node's glob matcher to verify electron-builder exclusions.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests use Node's glob matcher and module resolution to inspect electron-builder.
 import * as NodeCrypto from "node:crypto";
+import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -12,7 +13,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import {
@@ -45,6 +47,11 @@ import {
   WSL_RUNTIME_ARCHIVE_HASH_NAME,
   WSL_RUNTIME_ARCHIVE_NAME,
   wslRuntimeArchiveStem,
+  CuaDriverBundleMissingFileError,
+  CuaDriverChecksumMismatchError,
+  resolveCuaDriverAsset,
+  stageCuaDriverBundle,
+  stageCuaDriverExecutable,
 } from "./build-desktop-artifact.ts";
 import {
   ReleasePackageManifestError,
@@ -52,6 +59,10 @@ import {
 } from "./update-release-package-versions.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { SAFARI_EXTENSION_BUNDLE, withSafariExtension } from "./sign-macos.ts";
+import * as Layer from "effect/Layer";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 
 // Keeps pnpm from auto-installing TypeScript, a types-only peer, into the app.
 
@@ -91,7 +102,22 @@ const makeLinuxCliArchiveFixture = Effect.fn("test.makeLinuxCliArchiveFixture")(
   return path.join(input.root, archiveName);
 });
 
-const WINDOWS_PAYLOAD_FIXTURE_VERSION = "1.2.3";
+function mockProcess(code: number) {
+  return ChildProcessSpawner.makeHandle({
+    pid: ChildProcessSpawner.ProcessId(1),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(code)),
+    exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(code) }),
+    isRunning: Effect.succeed(false),
+    kill: () => Effect.void,
+    unref: Effect.succeed(Effect.void),
+    stdin: Sink.drain,
+    stdout: Stream.empty,
+    stderr: Stream.empty,
+    all: Stream.empty,
+    getInputFd: () => Sink.drain,
+    getOutputFd: () => Stream.empty,
+  });
+}
 
 const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(function* (input: {
   readonly copyUnpackedNatives: boolean;
@@ -136,7 +162,7 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
   yield* fs.writeFileString(path.join(packagedAppDir, "chrome_crashpad_handler.exe"), "crashpad");
 
   if (input.wslRuntime !== undefined) {
-    const stem = wslRuntimeArchiveStem(WINDOWS_PAYLOAD_FIXTURE_VERSION, input.targetArch ?? "x64");
+    const stem = wslRuntimeArchiveStem(input.targetArch ?? "x64");
     const sourceArchivePath =
       input.wslRuntime === "loose-server-tree"
         ? yield* makeLinuxCliArchiveFixture({
@@ -197,6 +223,14 @@ const makePackagedAppFixture = Effect.fn("test.makePackagedAppFixture")(function
   yield* Effect.promise(() =>
     createPackageWithOptions(sourceDir, path.join(resourcesDir, "app.asar"), {}),
   );
+  const extensionPlist = path.join(
+    resourcesDir,
+    "../PlugIns",
+    SAFARI_EXTENSION_BUNDLE,
+    "Contents/Info.plist",
+  );
+  yield* fs.makeDirectory(path.dirname(extensionPlist), { recursive: true });
+  yield* fs.writeFileString(extensionPlist, "<plist/>");
   return { stageDistDir } as const;
 });
 
@@ -236,6 +270,131 @@ const makeLinuxPackagedAppFixture = Effect.fn("test.makeLinuxPackagedAppFixture"
 );
 
 it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
+  it.effect("rejects corrupt release downloads before extraction or staging", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cua-checksum-" });
+        const commands: string[] = [];
+        const spawnerLayer = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) => {
+            const child = command as unknown as { command: string; args: readonly string[] };
+            commands.push(child.command);
+            const output = child.args[child.args.indexOf("--output") + 1];
+            return child.command === "curl" && output !== undefined
+              ? Effect.as(fs.writeFileString(output, "corrupted archive"), mockProcess(0))
+              : Effect.succeed(mockProcess(0));
+          }),
+        );
+        const error = yield* Effect.flip(
+          stageCuaDriverExecutable({
+            platform: "linux",
+            arch: "x64",
+            repoRoot: root,
+            stageRoot: root,
+            stageResourcesDir: path.join(root, "resources"),
+            verbose: false,
+          }).pipe(Effect.provide(spawnerLayer)),
+        );
+        assert.instanceOf(error, CuaDriverChecksumMismatchError);
+        assert.deepStrictEqual(commands, ["curl"]);
+        assert.isFalse(yield* fs.exists(path.join(root, "resources", "cua-driver")));
+        const cache = path.join(root, "node_modules/.cache/t3code/cua-driver");
+        assert.deepStrictEqual(yield* fs.readDirectory(cache), []);
+      }),
+    ),
+  );
+
+  it("bundles the universal Cua Driver on every macOS arch", () => {
+    for (const arch of ["arm64", "x64", "universal"] as const) {
+      assert.include(resolveCuaDriverAsset("mac", arch).archiveName, "darwin-universal-binary");
+    }
+    for (const platform of ["linux", "win"] as const) {
+      assert.throws(() => resolveCuaDriverAsset(platform, "universal"), /no release asset/);
+    }
+  });
+
+  it.effect.each([
+    { platform: "mac", arch: "universal" },
+    { platform: "linux", arch: "x64" },
+    { platform: "win", arch: "x64" },
+  ] as const)(
+    "stages the $platform/$arch release layout with its companions",
+    ({ platform, arch }) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cua-bundle-" });
+          const extractDir = path.join(root, "extract");
+          const stageResourcesDir = path.join(root, "resources");
+          // The real `-binary` archive layouts: every file sits at the root.
+          const members =
+            platform === "win"
+              ? [
+                  "cua-driver.exe",
+                  "cua-driver-uia.exe",
+                  "cua-cursor-theme.exe",
+                  "cua_driver_sdk.dll",
+                  "cua_driver_node_runtime.node",
+                ]
+              : platform === "linux"
+                ? [
+                    "cua-driver",
+                    "cua-cursor-theme",
+                    "libcua_driver_sdk.so",
+                    "cua_driver_node_runtime.node",
+                    "wayland-helper/winrects@cua/extension.js",
+                  ]
+                : ["cua-driver", "cua-cursor-theme", "libcua_driver_sdk.dylib"];
+          for (const member of [...members, "cua_driver_abi.h"]) {
+            const target = path.join(extractDir, member);
+            yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+            yield* fs.writeFileString(target, member);
+          }
+          yield* stageCuaDriverBundle({ platform, arch, extractDir, stageResourcesDir });
+          const destination = path.join(stageResourcesDir, "cua-driver");
+          if (platform === "mac") {
+            assert.equal(yield* fs.readFileString(destination), "cua-driver");
+          } else {
+            for (const member of members) {
+              assert.equal(yield* fs.readFileString(path.join(destination, member)), member);
+            }
+          }
+          if ((yield* HostProcess.Platform) !== "win32" && platform !== "win") {
+            const binary = platform === "mac" ? destination : path.join(destination, "cua-driver");
+            assert.equal((yield* fs.stat(binary)).mode & 0o777, 0o755);
+          }
+        }),
+      ),
+  );
+
+  it.effect("rejects an incomplete Windows bundle before publishing a staged CLI", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cua-incomplete-" });
+        const extractDir = path.join(root, "extract");
+        const stageResourcesDir = path.join(root, "resources");
+        yield* fs.makeDirectory(extractDir);
+        yield* fs.writeFileString(path.join(extractDir, "cua-driver.exe"), "cli");
+        const error = yield* Effect.flip(
+          stageCuaDriverBundle({
+            platform: "win",
+            arch: "x64",
+            extractDir,
+            stageResourcesDir,
+          }),
+        );
+        assert.instanceOf(error, CuaDriverBundleMissingFileError);
+        assert.isFalse(yield* fs.exists(path.join(stageResourcesDir, "cua-driver")));
+      }),
+    ),
+  );
+
   it.effect(
     "builds web, server and desktop with the resolved version, restores changed manifests and preserves edits to matching ones",
     () =>
@@ -431,6 +590,43 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           `allowBuilds names a missing tarball: ${key}`,
         );
       }
+    }),
+  );
+
+  // StdUtils 1.14 frees msvcrt's argv at exit, so any installer or uninstaller that parses its
+  // arguments through it dies with 0xC0000374 where heap termination is on.
+  it.effect("keeps StdUtils argument parsing out of the Windows installer scripts", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const requireFromDesktop = NodeModule.createRequire(
+        NodePath.join(import.meta.dirname, "../apps/desktop/package.json"),
+      );
+      const requireFromBuilder = NodeModule.createRequire(
+        requireFromDesktop.resolve("electron-builder"),
+      );
+      const generatorPath = requireFromBuilder.resolve(
+        "app-builder-lib/out/targets/nsis/nsisScriptGenerator.js",
+      );
+      const { NsisScriptGenerator } = requireFromBuilder(generatorPath) as {
+        NsisScriptGenerator: new () => { flags(names: string[]): void; build(): string };
+      };
+      const generator = new NsisScriptGenerator();
+      generator.flags(["updated"]);
+      const templatesDir = NodePath.join(
+        NodePath.dirname(generatorPath),
+        "../../../templates/nsis",
+      );
+      const scripts: Record<string, string> = { "generated flags": generator.build() };
+      for (const file of yield* fs.readDirectory(templatesDir, { recursive: true })) {
+        if (!/\.(?:nsh|nsi)$/.test(file) || NodePath.basename(file) === "StdUtils.nsh") continue;
+        scripts[file] = yield* fs.readFileString(NodePath.join(templatesDir, file));
+      }
+      const argvParsing = /\$\{StdUtils\.(?:Get|Test)Parameter\}|StdUtils::(?:Get|Test)Parameter\b/;
+      assert.isAbove(Object.keys(scripts).length, 10);
+      assert.deepStrictEqual(
+        Object.keys(scripts).filter((name) => argvParsing.test(scripts[name] ?? "")),
+        [],
+      );
     }),
   );
 
@@ -632,7 +828,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
           targetArch: "x64",
-          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
         });
 
         const secondAsarPath = path.join(path.dirname(fixture.generatedAsarPath), "second.asar");
@@ -669,7 +864,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             stageDistDir: fixture.stageDistDir,
             appExecutableName: fixture.appExecutableName,
             targetArch,
-            appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
             expectWslRuntime: true,
           });
 
@@ -693,7 +887,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             stageDistDir: fixture.stageDistDir,
             appExecutableName: fixture.appExecutableName,
             targetArch,
-            appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
             expectWslRuntime: true,
           }).pipe(Effect.flip);
 
@@ -711,7 +904,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
           targetArch: "x64",
-          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
           expectWslRuntime: true,
         }).pipe(Effect.flip);
 
@@ -732,15 +924,14 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
           targetArch: "x64",
-          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
           expectWslRuntime: true,
         }).pipe(Effect.flip);
 
         assert.instanceOf(error, WindowsPackagedPayloadValidationError);
         assert.equal(error.reason, "wsl-runtime-invalid");
         assert.deepStrictEqual(error.missingFiles, [
-          `${wslRuntimeArchiveStem(WINDOWS_PAYLOAD_FIXTURE_VERSION, "x64")}/node_modules/node-pty/build/Release/pty.node`,
-          `${wslRuntimeArchiveStem(WINDOWS_PAYLOAD_FIXTURE_VERSION, "x64")}/node_modules/node-pty/prebuilds/linux-x64/pty.node`,
+          `${wslRuntimeArchiveStem("x64")}/node_modules/node-pty/build/Release/pty.node`,
+          `${wslRuntimeArchiveStem("x64")}/node_modules/node-pty/prebuilds/linux-x64/pty.node`,
         ]);
       }),
     ),
@@ -754,7 +945,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
           targetArch: "x64",
-          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
         }).pipe(Effect.flip);
 
         assert.instanceOf(error, WindowsPackagedPayloadValidationError);
@@ -774,7 +964,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
           targetArch: "x64",
-          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
           fileLimit: 2,
         }).pipe(Effect.flip);
 
@@ -1001,6 +1190,63 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     );
   });
 
+  it.effect(
+    "places the Safari extension in the Mac app and signs it with its own entitlements",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const extraFiles = (platform: "mac" | "linux" | "win") =>
+            createBuildConfig(platform, "dir", "1.2.3", false, false, undefined, undefined).pipe(
+              Effect.map((config) => config.extraFiles),
+            );
+          assert.deepStrictEqual(yield* extraFiles("mac"), [
+            { from: "apps/desktop/prod-resources/safari-extension", to: "PlugIns" },
+          ]);
+          assert.isUndefined(yield* extraFiles("linux"));
+          assert.isUndefined(yield* extraFiles("win"));
+
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const app = path.join(
+            yield* fs.makeTempDirectoryScoped({ prefix: "t3-sign-macos-" }),
+            "T3 Code.app",
+          );
+          const extension = path.join(app, "Contents/PlugIns", SAFARI_EXTENSION_BUNDLE);
+          const executable = path.join(extension, "Contents/MacOS/T3SafariExtension");
+          yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
+          // electron-builder's own rule, which skips every plug-in.
+          const options = withSafariExtension(
+            {
+              app,
+              ignore: (file) => file.startsWith("/Contents/PlugIns", app.length),
+              optionsForFile: () => ({ entitlements: "app.plist", hardenedRuntime: true }),
+            },
+            "extension.plist",
+          );
+          const ignored = options.ignore as (file: string) => boolean;
+          const entitlements = (file: string) =>
+            options.optionsForFile?.(file, { platform: "darwin" }).entitlements;
+
+          assert.deepStrictEqual(options.binaries, [extension]);
+          for (const file of [extension, executable]) {
+            assert.isFalse(ignored(file), file);
+            assert.equal(entitlements(file), "extension.plist");
+          }
+          assert.isTrue(ignored(path.join(extension, "Contents/Resources/icons/16.png")));
+          assert.isTrue(ignored(path.join(app, "Contents/PlugIns/Other.plugin")));
+          const main = path.join(app, "Contents/MacOS/T3 Code");
+          assert.isFalse(ignored(main));
+          assert.equal(entitlements(main), "app.plist");
+        }),
+      ).pipe(
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+          ),
+        ),
+      ),
+  );
+
   it.effect("signs Windows builds with signtool on Windows and the jsign hook elsewhere", () =>
     Effect.gen(function* () {
       const signedWinConfig = (hostPlatform: string) =>
@@ -1134,6 +1380,35 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.isFalse(
           yield* fs.exists(path.join(stageDir, "node_modules/onnxruntime-node/bin/napi-v6/darwin")),
         );
+      }),
+    ),
+  );
+
+  it.effect("keeps only the ONNX dylib the macOS binding loads", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const stageDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stage-onnx-dylib-" });
+        const machineDir = path.join(
+          stageDir,
+          "node_modules/onnxruntime-node/bin/napi-v6/darwin/arm64",
+        );
+        yield* fs.makeDirectory(machineDir, { recursive: true });
+        for (const file of [
+          "onnxruntime_binding.node",
+          "libonnxruntime.1.dylib",
+          "libonnxruntime.1.31.1.dylib",
+        ]) {
+          yield* fs.writeFileString(path.join(machineDir, file), file);
+        }
+
+        yield* pruneOnnxBindings(stageDir, "mac", "arm64");
+
+        assert.deepStrictEqual((yield* fs.readDirectory(machineDir)).toSorted(), [
+          "libonnxruntime.1.dylib",
+          "onnxruntime_binding.node",
+        ]);
       }),
     ),
   );

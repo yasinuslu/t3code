@@ -1,32 +1,36 @@
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
-  threadRuntimeIsActive,
   type EnvironmentThreadShell,
+  threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ProjectId, ThreadContextRecord } from "@t3tools/contracts";
-import { formatThreadDeepLink } from "@t3tools/shared/threadLinks";
+import type { ProjectId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessagesSquareIcon } from "lucide-react";
-import type { MouseEvent as ReactMouseEvent } from "react";
-import { msg, useGT } from "gt-react";
+import { useGT, msg } from "gt-react";
 
-import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
-import { readLocalApi } from "~/localApi";
-import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
+import { useClientSettings } from "~/hooks/useSettings";
+import { useProjectIconFallbacks } from "~/state/projects";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { useProject, useThreadShell } from "~/state/entities";
-import { cn } from "~/lib/utils";
+import { useProject, useQuietThreadShell } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
-import { toastManager } from "./ui/toast";
 import { Tooltip, TooltipTrigger } from "./ui/tooltip";
+import { toastManager } from "./ui/toast";
+import { formatThreadDeepLink } from "@t3tools/shared/threadLinks";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { cn } from "~/lib/utils";
+import { readLocalApi } from "~/localApi";
+import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 
 type ThreadLinkStatus = "needs-input" | "working" | "ready" | "settled";
 
@@ -78,7 +82,8 @@ export function ThreadContextChip(props: {
   const gt = useGT();
   const { environmentId, threadId } = props.record;
   const navigate = useNavigate();
-  const shell = useThreadShell({ environmentId, threadId });
+  const threadRef = { environmentId, threadId };
+  const shell = useQuietThreadShell(threadRef);
   const environment = useEnvironment(environmentId);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const currentEnvironmentId = props.currentEnvironmentId ?? primaryEnvironmentId;
@@ -93,7 +98,10 @@ export function ThreadContextChip(props: {
   const metadata = lookup.data?.[threadId];
   const projectId = shell?.projectId ?? props.projectId ?? metadata?.projectId;
   const project = useProject(projectId ? scopeProjectRef(environmentId, projectId) : null);
+  const groupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const iconFallbacks = useProjectIconFallbacks(project, groupingSettings);
   const title = shell?.title?.trim() || metadata?.title.trim() || props.record.title;
+
   const view = useOwnerWindow();
   const status = shell ? THREAD_LINK_STATUS[resolveThreadLinkStatus(shell)] : null;
   const environmentLabel =
@@ -171,7 +179,11 @@ export function ThreadContextChip(props: {
             className={cn("no-underline", !shell && !metadata && "text-muted-foreground")}
           >
             {project ? (
-              <ProjectFavicon project={project} className="size-[1em] self-center" />
+              <ProjectFavicon
+                project={project}
+                fallbackProjects={iconFallbacks}
+                className="size-[1em] self-center"
+              />
             ) : (
               <MessagesSquareIcon />
             )}
@@ -191,9 +203,10 @@ export function ThreadContextChip(props: {
       />
       <ThreadHoverCardPopup side="top">
         <ThreadChipHoverCard
+          threadRef={threadRef}
           title={title}
           project={project}
-          shell={shell}
+          iconFallbacks={iconFallbacks}
           unreadable={props.unreadable === true}
         />
       </ThreadHoverCardPopup>

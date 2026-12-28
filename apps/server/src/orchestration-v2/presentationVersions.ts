@@ -3,7 +3,7 @@ import {
   THREAD_PRESENTATION_MAX_PAGES,
   THREAD_PRESENTATION_MAX_VERSIONS,
   type ThreadPresentation,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadPresentation";
 
 /**
  * A presentation is versioned like code: every edit during one run of the agent amends the

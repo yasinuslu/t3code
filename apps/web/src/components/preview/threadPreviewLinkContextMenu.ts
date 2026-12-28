@@ -1,10 +1,10 @@
 import { msg } from "gt-react";
-import type { ContextMenuItem } from "@t3tools/contracts";
 
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { readLocalApi } from "~/localApi";
 
 import { toastManager } from "../ui/toast";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
 type ThreadPreviewLinkContextMenuAction = "open" | "open-external" | "copy-link" | "remove";
 

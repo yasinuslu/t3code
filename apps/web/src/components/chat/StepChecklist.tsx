@@ -1,9 +1,9 @@
-import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { CheckIcon } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 
 import { cn } from "~/lib/utils";
+import type { OrchestrationV2PlanStep } from "@t3tools/contracts/orchestrationV2";
 
 function StepMark({ status }: { readonly status: OrchestrationV2PlanStep["status"] }) {
   if (status === "completed") {

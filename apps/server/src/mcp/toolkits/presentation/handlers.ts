@@ -1,4 +1,3 @@
-import { type OrchestrationV2AppThread, PresentationPage, type ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,6 +18,9 @@ import { invalid, storeImageFile, storeThreadFile } from "./storeFile.ts";
 import { storePresentationPages } from "./pages.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { PresentationToolkit } from "./tools.ts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import { PresentationPage } from "@t3tools/contracts/threadPresentation";
 
 const PageList = Schema.Array(PresentationPage);
 const encodePages = Schema.encodeSync(Schema.fromJsonString(PageList));

@@ -1,7 +1,10 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { GraphQLClient, GraphQLClientError, GraphQLGroup } from "effect/graphql";
+import * as GraphQLClient from "effect/graphql/GraphQLClient";
+import * as GraphQLClientError from "effect/graphql/GraphQLClientError";
+import * as GraphQLGroup from "effect/graphql/GraphQLGroup";
 import {
   IssueTrackerKind,
   type IssueCapabilities,
@@ -9,13 +12,15 @@ import {
   type IssueInvolvement,
   type IssueLabel,
   type IssueListSort,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
 import {
   IssueTrackerError,
   type IssueInvolvementFilter,
   type IssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
+import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -141,6 +146,10 @@ const group = GraphQLGroup.merge(
 
 export const make = Effect.gen(function* () {
   const api = yield* GitHubRest.GitHubRest;
+  const sourceControlHost = Option.getOrUndefined(
+    yield* Effect.serviceOption(SourceControlHost.SourceControlHost),
+  );
+  const withCwd = GitHubCredentials.provideCredentialContext(sourceControlHost);
   const client = yield* GraphQLClient.make(group).pipe(Effect.provide(GitHubGraphQlClient.layer));
 
   const fail =
@@ -208,7 +217,7 @@ export const make = Effect.gen(function* () {
     return { ...target, id: found.id, state: found.state, stateReason: found.stateReason };
   });
 
-  /** The repository's statuses and the issue's, or null on a host without them. */
+  /** The repository's statuses beside the issue itself, or null on a host without them. */
   const issueStatuses = Effect.fn("GitHubIssueTracker.issueStatuses")(function* (
     input: { readonly host: string },
     owner: string,
@@ -232,7 +241,7 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  return {
+  const tracker = {
     kind: KIND,
     capabilities: CAPABILITIES,
 
@@ -265,17 +274,37 @@ export const make = Effect.gen(function* () {
 
     getIssue: Effect.fn("GitHubIssueTracker.getIssue")(function* (input) {
       const { owner, name, number } = yield* issue(input, "getIssue");
-      const legacy = client.IssueDetail({ owner, name, number }).pipe(
+      const page = input.brief !== true;
+      const variables = { owner, name, number, page };
+      const legacy = client.IssueDetail(variables).pipe(
         graphql(input.host, "getIssue"),
         Effect.map((result) => ({ result, statusRead: null })),
       );
-      const { result, statusRead } = yield* asksStatuses(input.host)
-        ? client.IssueDetailWithStatus({ owner, name, number }).pipe(
+      const detailed = asksStatuses(input.host)
+        ? client.IssueDetailWithStatus(variables).pipe(
             graphql(input.host, "getIssue"),
             Effect.map((result) => ({ result, statusRead: result.repository })),
             Effect.catchIf(statusesRefused, () => legacy),
           )
         : legacy;
+      const [{ result, statusRead }, mentions] = yield* Effect.all(
+        [
+          detailed,
+          page
+            ? Effect.succeed({})
+            : client.IssueMentions({ owner, name, number }).pipe(
+                graphql(input.host, "getIssue"),
+                Effect.map(({ repository }) => ({
+                  timelineItems: {
+                    nodes: (repository?.issue?.timelineItems.nodes ?? []).filter(
+                      (node) => node?.__typename === "CrossReferencedEvent",
+                    ),
+                  },
+                })),
+              ),
+        ],
+        { concurrency: "unbounded" },
+      );
       const repository = result.repository;
       const raw = repository?.issue;
       if (repository == null || raw == null) return yield* notFound("getIssue");
@@ -370,6 +399,7 @@ export const make = Effect.gen(function* () {
             ...repository,
             issue: {
               ...raw,
+              ...mentions,
               closedByPullRequestsReferences:
                 raw.closedByPullRequestsReferences === null
                   ? null
@@ -495,13 +525,10 @@ export const make = Effect.gen(function* () {
     }),
 
     setState: Effect.fn("GitHubIssueTracker.setState")(function* (input) {
-      const { path, id, state, stateReason, owner, name, number } = yield* verifiedIssue(
-        input,
-        "setState",
-      );
-      const statuses = planningStatusesOf(
-        (yield* issueStatuses(input, owner, name, number, "setState"))?.planningStatuses,
-      );
+      const { path, owner, name, number } = yield* issue(input, "setState");
+      const read = yield* issueStatuses(input, owner, name, number, "setState");
+      const { id, state, stateReason } = read?.issue ?? (yield* verifiedIssue(input, "setState"));
+      const statuses = planningStatusesOf(read?.planningStatuses);
       const status = statuses.find((candidate) => candidate.name === input.state);
       // Closing as a duplicate through a status needs the original issue, which nothing here
       // names; closing it over REST leaves GitHub to pick the duplicate status.
@@ -597,5 +624,27 @@ export const make = Effect.gen(function* () {
             : Effect.succeed(toIssueCandidates(repository)),
         ),
       ),
+  } satisfies IssueTrackerApi;
+
+  const scoped =
+    <I extends { readonly cwd: string }, A, E, R>(call: (input: I) => Effect.Effect<A, E, R>) =>
+    (input: I) =>
+      withCwd(input.cwd, call(input));
+
+  return {
+    kind: tracker.kind,
+    capabilities: tracker.capabilities,
+    getViewer: scoped(tracker.getViewer),
+    listIssues: scoped(tracker.listIssues),
+    getIssue: scoped(tracker.getIssue),
+    getIssueLink: scoped(tracker.getIssueLink),
+    getComments: scoped(tracker.getComments),
+    create: scoped(tracker.create),
+    comment: scoped(tracker.comment),
+    update: scoped(tracker.update),
+    setState: scoped(tracker.setState),
+    setReaction: scoped(tracker.setReaction),
+    listTemplates: scoped(tracker.listTemplates),
+    listCandidates: scoped(tracker.listCandidates),
   } satisfies IssueTrackerApi;
 });

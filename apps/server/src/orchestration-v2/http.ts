@@ -1,12 +1,7 @@
-import {
-  AuthOrchestrationReadScope,
-  CLIENT_PROFILE_HEADER,
-  ProjectId,
-  type ThreadId,
-  EnvironmentHttpApi,
-  OrchestrationV2ThreadBoundedSnapshot,
-  type OrchestrationProjectShell,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { OrchestrationV2ThreadBoundedSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { dedupeHistoryPageBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -15,7 +10,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import { HttpApiSchemaError } from "effect/http-api/HttpApiError";
+import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import {
@@ -30,10 +25,6 @@ import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import { matchesIfNoneMatch } from "../httpConditional.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
-import * as ProjectService from "../project/ProjectService.ts";
-import { forkFeatureOn } from "../forkFeatures.ts";
-import * as ProfileVisibility from "../workspace/ProfileVisibility.ts";
-import * as Option from "effect/Option";
 import {
   buildBoundedThreadProjection,
   decodeThreadHistoryCursor,
@@ -53,6 +44,12 @@ import {
 import { encodeThreadSnapshotBody } from "./threadSnapshotBody.ts";
 import { boundedSnapshotResponseFields } from "./ThreadStream.ts";
 import { compactHistoryPageForWire, projectThreadProjectionForWire } from "./WireProjection.ts";
+import { forkFeatureOn } from "../forkFeatures.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ProfileVisibility from "../workspace/ProfileVisibility.ts";
+import { ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CLIENT_PROFILE_HEADER } from "@t3tools/contracts/environment";
+import * as Option from "effect/Option";
 
 const isInvalidThreadHistoryCursorError = Schema.is(InvalidThreadHistoryCursorError);
 
@@ -150,6 +147,7 @@ export const layer = HttpApiBuilder.group(
         const projects = yield* enrichProjectShells(snapshot.projects);
         return {
           ...snapshot,
+          eventLogId: applicationEvents.eventLogId,
           projects,
           projectIdentities: projectIdentitiesDigest(projects),
           ...(options.compactShell ? { compactShell: true as const } : {}),
@@ -164,6 +162,7 @@ export const layer = HttpApiBuilder.group(
         readonly omitIdleSubagents?: string;
         readonly omitOlderSettled?: string;
         readonly resumeFrom?: string;
+        readonly eventLogId?: string;
         readonly compactShell?: string;
         readonly compactIds?: string;
       },
@@ -174,6 +173,8 @@ export const layer = HttpApiBuilder.group(
       return yield* loadShellUnlessResumable({
         events: applicationEvents,
         resumeFrom: Number.isSafeInteger(resumeFrom) && resumeFrom >= 0 ? resumeFrom : undefined,
+        eventLogId: query.eventLogId,
+        listActiveSubagentThreadIds: threadManagement.listActiveSubagentThreadIds(),
         loadSnapshot: loadShellSnapshot({
           omitIdleSubagents: query.omitIdleSubagents === "1",
           omitOlderSettled: query.omitOlderSettled === "1",
@@ -217,12 +218,14 @@ export const layer = HttpApiBuilder.group(
         >[1]["anchorThreadId"],
         deferWork: boolean | DeferredWorkMode = false,
         pruneOffWindowMessages = false,
+        detachPrompt = false,
       ) {
         return yield* threadManagement
           .getThreadSnapshotWindow(threadId, {
             rowLimit: THREAD_HISTORY_SNAPSHOT_ROW_LIMIT,
             deferWork,
             pruneOffWindowMessages,
+            detachPrompt,
             userTurnLimit:
               anchorItemId === undefined
                 ? THREAD_HISTORY_PAGE_POLICY.maxUserTurns
@@ -278,7 +281,7 @@ export const layer = HttpApiBuilder.group(
               }).pipe(
                 // The same defect, and the same empty 500, as a failed response encoding.
                 Effect.catch((cause) =>
-                  Effect.die(new HttpApiSchemaError({ kind: "Body", cause })),
+                  Effect.die(new HttpApiError.HttpApiSchemaError({ kind: "Body", cause })),
                 ),
               ),
             ),
@@ -331,11 +334,13 @@ export const layer = HttpApiBuilder.group(
             undefined,
             deferWork ? (args.query.deferTurns === "1" ? "turn" : true) : false,
             pruneOffWindowMessages,
+            args.query.historyGap === "1",
           ).pipe(traceLocalHandlerWork);
           const bounded = buildBoundedThreadProjection({
             projection: snapshot.projection,
             snapshotSequence: snapshot.snapshotSequence,
             pruneOffWindowMessages,
+            detachedPrompt: snapshot.detachedPrompt,
           });
           const payload = {
             snapshotSequence: snapshot.snapshotSequence,
@@ -348,7 +353,9 @@ export const layer = HttpApiBuilder.group(
             }),
           };
           const json = yield* encodeBoundedThreadSnapshotJson(payload).pipe(
-            Effect.catch((cause) => Effect.die(new HttpApiSchemaError({ kind: "Body", cause }))),
+            Effect.catch((cause) =>
+              Effect.die(new HttpApiError.HttpApiSchemaError({ kind: "Body", cause })),
+            ),
           );
           const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(json));
           const etag = `W/"tbs-${hash.slice(0, 32)}"`;
@@ -362,7 +369,9 @@ export const layer = HttpApiBuilder.group(
               },
             });
           }
-          return HttpServerResponse.text(json, {
+          // Left out of the ETag, so a restarted server still answers 304 for an unchanged thread.
+          const body = `{"eventLogId":"${applicationEvents.eventLogId}",${json.slice(1)}`;
+          return HttpServerResponse.text(body, {
             contentType: "application/json",
             headers: {
               etag,
@@ -404,6 +413,7 @@ export const layer = HttpApiBuilder.group(
                     : args.query.deferWork === "1"
                       ? "deferred"
                       : undefined,
+              args.query.throughStart === "1",
             )
             .pipe(
               Effect.map((page) => {

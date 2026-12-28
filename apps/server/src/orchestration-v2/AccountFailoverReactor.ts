@@ -1,11 +1,3 @@
-import {
-  CommandId,
-  isProviderNativeSubagentThread,
-  MessageId,
-  type OrchestrationV2TurnItem,
-  RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
 import type { SkippedAccount } from "@t3tools/shared/accountBalancing";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import {
@@ -27,6 +19,11 @@ import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import { CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  isProviderNativeSubagentThread,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 
 const CONTINUE_PROMPT = "Continue where you left off.";
 const FAILOVER_MESSAGE_PREFIX = "message:account-failover:";

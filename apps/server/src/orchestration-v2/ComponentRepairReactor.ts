@@ -1,14 +1,3 @@
-import {
-  CommandId,
-  type ElementManifest,
-  MessageId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2Command,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2Run,
-  type RunId,
-  type ThreadId,
-} from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { type ElementProblem, elementBlocks, elementProblems } from "@t3tools/shared/elementProps";
@@ -26,6 +15,14 @@ import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ElementManifest } from "@t3tools/contracts/elements";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Command,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 
 const COMPONENT_REPAIR_PREFIX = "component-repair:";
 const MAX_REMEMBERED_RUNS = 256;

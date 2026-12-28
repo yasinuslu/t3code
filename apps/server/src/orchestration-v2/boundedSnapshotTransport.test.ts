@@ -1,34 +1,39 @@
 import { assert, describe, it } from "@effect/vitest";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationReadScope,
   AuthSessionId,
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
-  EnvironmentAuthenticatedAuth,
-  EnvironmentAuthenticatedPrincipal,
-  EnvironmentHttpApi,
   EnvironmentId,
   EventId,
   MessageId,
   NodeId,
-  ORCHESTRATION_PROTOCOL_HEADER,
-  ORCHESTRATION_PROTOCOL_VERSION,
-  OrchestrationV2ThreadBoundedSnapshot,
-  OrchestrationV2ThreadHistoryPage,
-  OrchestrationV2ThreadStreamItem,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_PROTOCOL_HEADER,
+  ORCHESTRATION_PROTOCOL_VERSION,
+} from "@t3tools/contracts/environment";
+import {
+  EnvironmentAuthenticatedAuth,
+  EnvironmentAuthenticatedPrincipal,
+  EnvironmentHttpApi,
+} from "@t3tools/contracts/environmentHttp";
+import {
+  OrchestrationV2ThreadBoundedSnapshot,
+  OrchestrationV2ThreadHistoryPage,
+  OrchestrationV2ThreadStreamItem,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { boundedSnapshotProjection } from "@t3tools/shared/orchestrationV2BoundedSnapshot";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -36,11 +41,13 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import { Etag, HttpRouter } from "effect/http";
+import * as Etag from "effect/http/Etag";
+import * as HttpRouter from "effect/http/HttpRouter";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -51,7 +58,9 @@ import { subscribeOrchestrationV2Thread } from "../ws.ts";
 import * as OrchestrationHttp from "./http.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
 const decodeBounded = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadBoundedSnapshot)),
@@ -75,27 +84,42 @@ const parentRun = RunId.make("run:compact-transport:parent");
 const longRun = RunId.make("run:compact-transport:long");
 const bodiesRun = RunId.make("run:compact-transport:bodies");
 
-const store = Layer.mergeAll(
-  ProjectionStore.layer.pipe(
-    Layer.provide(NodeCrypto.layerDigest),
-    Layer.provideMerge(SqlitePersistence.layerMemory),
-  ),
-  SqlitePersistence.layerMemory,
+const databaseLayer = SqlitePersistence.layerMemory;
+const baseRuntime = ProviderReplayHarness.layerWithRegistry(
+  { name: "bounded-snapshot-transport" },
+  ProviderAdapterRegistry.layerFromAdapters([]),
+  { databaseLayer, runEffectWorker: false },
 );
-const management = Layer.unwrap(
+const management = Layer.effect(
+  ThreadManagementService.ThreadManagementService,
   Effect.gen(function* () {
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
-    return Layer.mock(ThreadManagementService.ThreadManagementService)({
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    return ThreadManagementService.ThreadManagementService.of({
+      ...threads,
       ensureLegacyTranscript: () => Effect.void,
-      getThreadSnapshot: (id) => projections.getThreadSnapshot(id).pipe(Effect.orDie),
-      getThreadSnapshotWindow: (id, options) =>
-        projections.getThreadSnapshotWindow(id, options).pipe(Effect.orDie),
-      getThreadHistoryPage: (id, cursor, throughEntryId, conversationOnly) =>
-        projections
-          .getThreadHistoryPage(id, cursor, throughEntryId, conversationOnly)
-          .pipe(Effect.orDie),
       streamStoredEventsFrom: (input) =>
         input?.threadId === BODIES ? Stream.fromIterable(bodiesLiveTail()) : Stream.empty,
+    });
+  }),
+).pipe(Layer.provide(baseRuntime));
+
+const noopEnrichment = {
+  repositoryIdentity: null,
+  faviconPath: null,
+  repositoryIdentityResolved: false,
+};
+const layerNoopProjectEnrichment = Layer.effect(
+  ProjectEnrichmentService.ProjectEnrichmentService,
+  Effect.gen(function* () {
+    const changes = yield* PubSub.unbounded<ProjectEnrichmentService.ProjectEnrichmentChange>();
+    return ProjectEnrichmentService.ProjectEnrichmentService.of({
+      peek: () => Effect.succeed(noopEnrichment),
+      request: () => Effect.void,
+      getAvailable: () => Effect.succeed(noopEnrichment),
+      readRepositoryIdentity: () => Effect.succeed(null),
+      invalidate: () => Effect.void,
+      refreshRepositoryIdentity: () => Effect.void,
+      subscribeChanges: PubSub.subscribe(changes),
     });
   }),
 );
@@ -396,17 +420,40 @@ const seed = Effect.gen(function* () {
   for (const event of events) yield* projections.apply(event);
 });
 
+// http.ts reads project shells only for a profile-locked client; these tests send none.
+const unusedProjectCall = Effect.die("ProjectService is not used in this test");
+const layerUnusedProjectService = Layer.succeed(
+  ProjectService.ProjectService,
+  ProjectService.ProjectService.of({
+    create: () => unusedProjectCall,
+    bootstrap: () => unusedProjectCall,
+    update: () => unusedProjectCall,
+    finishClone: () => unusedProjectCall,
+    delete: () => unusedProjectCall,
+    getById: () => unusedProjectCall,
+    getByWorkspaceRoot: () => unusedProjectCall,
+    workspaceScanDirectory: () => unusedProjectCall,
+    snapshot: unusedProjectCall,
+    listPage: () => unusedProjectCall,
+    getShell: () => Effect.succeedNone,
+    listShells: () => Effect.succeed([]),
+    topologyRevision: Effect.succeed(0),
+  }),
+);
+
 const TestLayer = Layer.mergeAll(
+  databaseLayer,
+  baseRuntime,
   management,
   Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
     getEnvironmentId: Effect.succeed(EnvironmentId.make("compact-transport")),
   }),
-  Layer.effectDiscard(seed),
-  Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({}),
-  Layer.mock(ProjectStore.ProjectStoreV2)({}),
-  Layer.mock(ProjectEnrichmentService.ProjectEnrichmentService)({}),
-  Layer.mock(ProjectService.ProjectService)({}),
-).pipe(Layer.provideMerge(store));
+  Layer.effectDiscard(seed).pipe(Layer.provide(baseRuntime)),
+  OrchestrationEventStore.layer.pipe(Layer.provide(databaseLayer)),
+  ProjectStore.layer.pipe(Layer.provide(databaseLayer)),
+  layerNoopProjectEnrichment,
+  layerUnusedProjectService,
+);
 
 const withHttp = <A>(use: (get: (path: string) => Promise<Response>) => Promise<A>) =>
   Effect.gen(function* () {

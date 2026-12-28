@@ -41,42 +41,8 @@ export type QuitShortcutHintEvent =
   | { readonly state: "down"; readonly mode: Exclude<QuitConfirmationMode, "direct"> }
   | { readonly state: "up" };
 
-export interface ContextMenuItemSchemaType {
-  readonly id: string;
-  readonly label: string;
-  readonly detail?: string;
-  readonly destructive?: boolean;
-  readonly disabled?: boolean;
-  readonly header?: boolean;
-  readonly icon?: string;
-  readonly iconImage?: string;
-  readonly separatorBefore?: boolean;
-  readonly checked?: boolean;
-  readonly children?: readonly ContextMenuItemSchemaType[];
-}
-
-export const ContextMenuItemSchema: Schema.Codec<ContextMenuItemSchemaType> = Schema.Struct({
-  id: Schema.String,
-  label: Schema.String,
-  detail: Schema.optionalKey(Schema.String),
-  destructive: Schema.optionalKey(Schema.Boolean),
-  disabled: Schema.optionalKey(Schema.Boolean),
-  header: Schema.optionalKey(Schema.Boolean),
-  icon: Schema.optionalKey(Schema.String),
-  iconImage: Schema.optionalKey(Schema.String),
-  separatorBefore: Schema.optionalKey(Schema.Boolean),
-  checked: Schema.optionalKey(Schema.Boolean),
-  children: Schema.optionalKey(
-    Schema.Array(
-      Schema.suspend((): Schema.Codec<ContextMenuItemSchemaType> => ContextMenuItemSchema),
-    ),
-  ),
-});
-
-// Native menus opened from the keyboard select their first item, which is what
-// moves a screen reader into the menu. Electron assumes a mouse unless told.
-export const ContextMenuSource = Schema.Literals(["mouse", "keyboard"]);
-export type ContextMenuSource = typeof ContextMenuSource.Type;
+/** A menu opened from the keyboard focuses its first item, which moves a screen reader into it. */
+export type ContextMenuSource = "mouse" | "keyboard";
 
 export type DesktopUpdateStatus =
   | "disabled"
@@ -358,6 +324,8 @@ export const DesktopCliCommandStateSchema = Schema.Struct({
   pathSetup: Schema.optionalKey(Schema.Struct({ file: Schema.String, added: Schema.Boolean })),
   /** The app's bundled `t3` launcher, which runs without Node or a PATH entry. */
   launcherPath: Schema.NullOr(Schema.String),
+  /** In WSL-only mode the command is installed in this distro, where the app's server runs. */
+  wslDistro: Schema.optionalKey(Schema.String),
 });
 export type DesktopCliCommandState = typeof DesktopCliCommandStateSchema.Type;
 
@@ -1107,6 +1075,27 @@ export const DesktopMediaReadSchema = Schema.Struct({
 });
 export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 
+export const DesktopCopyFileInputSchema = Schema.Struct({
+  /** Where `path` is; both are null for media that is not a file of an environment. */
+  environmentId: Schema.NullOr(Schema.String),
+  path: Schema.NullOr(Schema.String),
+  /** Serves the same file, for one that is not on this computer. */
+  url: Schema.String,
+  name: Schema.String,
+});
+export type DesktopCopyFileInput = typeof DesktopCopyFileInputSchema.Type;
+
+/** `superseded`: a newer copy took over the clipboard before this one finished. */
+export const DesktopCopyFileResultSchema = Schema.Literals([
+  "copied",
+  "superseded",
+  "fetch-failed",
+  "web-page",
+  "write-failed",
+  "clipboard-failed",
+]);
+export type DesktopCopyFileResult = typeof DesktopCopyFileResultSchema.Type;
+
 /** `value` is the resolved locale from `prepare` and the transcript from `transcribe`. */
 export const DesktopAppleSpeechResultSchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), value: Schema.String }),
@@ -1123,8 +1112,22 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
   pcm: Schema.Uint8Array,
 });
 
-export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
+export const SystemSettingsPaneSchema = Schema.Literals([
+  "full-disk-access",
+  "accessibility",
+  "screen-recording",
+]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
+
+/** "restart-required": System Settings allows it, but macOS keeps the running app's old answer. */
+export const MacPermissionStateSchema = Schema.Literals(["granted", "denied", "restart-required"]);
+export type MacPermissionState = typeof MacPermissionStateSchema.Type;
+
+export const DesktopMacPermissionStatesSchema = Schema.Struct({
+  screenRecording: MacPermissionStateSchema,
+  accessibility: MacPermissionStateSchema,
+});
+export type DesktopMacPermissionStates = typeof DesktopMacPermissionStatesSchema.Type;
 
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
@@ -1171,7 +1174,10 @@ export interface DesktopBridge {
       shift: boolean;
     }>,
   ) => Promise<void>;
+  onSystemResume: (listener: () => void) => () => void;
   onTrackpadScrollEnd: (listener: () => void) => () => void;
+  /** Chromium can hold a `localStorage` write in memory for up to a minute; this commits it to disk. */
+  flushLocalStorage?: () => Promise<void>;
   /**
    * Tells the desktop which code profile this window is locked to (null when
    * it is not) and which profiles its server knows, for the Window menu.
@@ -1209,7 +1215,8 @@ export interface DesktopBridge {
   setLocalEnvironmentEnabled: (enabled: boolean) => Promise<void>;
   /** The environment ID recorded in this app's T3 home, such as its own machine's background service. */
   getHostEnvironmentId?: () => Promise<string | null>;
-  getLocalEnvironmentBearerToken: () => Promise<string>;
+  /** `rejectedToken` is one the local server refused: it is replaced, never returned again. */
+  getLocalEnvironmentBearerToken: (rejectedToken?: string) => Promise<string>;
   getClientSettings: () => Promise<ClientSettings | null>;
   setClientSettings: (settings: ClientSettings) => Promise<void>;
   getConnectionCatalog: () => Promise<string | null>;
@@ -1219,6 +1226,12 @@ export interface DesktopBridge {
   requestSnapShotPermissions: (includeAccessibility: boolean) => Promise<void>;
   getSnapShotState: () => Promise<DesktopSnapShotState>;
   setupSnapShot: (action: DesktopSnapShotSetupAction) => Promise<void>;
+  /** Replaces a running Cua Driver host so newly granted macOS permissions apply. */
+  restartCuaDriver: () => Promise<void>;
+  /** The Accessibility and Screen Recording grants Computer Use needs. */
+  getMacPermissionStates: () => Promise<DesktopMacPermissionStates>;
+  /** Relaunches T3 Code so macOS applies permissions granted while it ran. */
+  relaunchForMacPermissions: () => Promise<void>;
   previewSnapShotConfig: (
     request: DesktopCaptureConfigRequest,
   ) => Promise<DesktopCaptureConfigPreview | null>;
@@ -1267,11 +1280,6 @@ export interface DesktopBridge {
   pickProjectFavicon: (initialPath?: string) => Promise<string | null>;
   pickThemeFiles: () => Promise<readonly PickedThemeFile[] | null>;
   setTheme: (theme: DesktopTheme) => Promise<void>;
-  showContextMenu: <T extends string>(
-    items: readonly ContextMenuItem<T>[],
-    position?: { x: number; y: number },
-    source?: ContextMenuSource,
-  ) => Promise<T | null>;
   receiveProviderAuthCallback: (authorizationUrl: string) => Promise<string>;
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   startFileDrag: (input: { environmentId: EnvironmentId; path: string }) => Promise<boolean>;
@@ -1280,6 +1288,10 @@ export interface DesktopBridge {
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;
   /** Writes a PNG from the main process; the renderer's clipboard rejects writes while the window is unfocused. */
   writeClipboardPng: (png: Uint8Array) => Promise<void>;
+  /** Puts a file itself on the OS clipboard; absent in desktop versions without it. */
+  copyFile?: (input: DesktopCopyFileInput) => Promise<DesktopCopyFileResult>;
+  /** Consumes a native Ctrl+V in a WSL desktop window when Chromium supplied no paste data. */
+  takeWslImagePaste?: () => Promise<Uint8Array | null>;
   openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
   checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
   probeRemoteEditors: () => Promise<readonly EditorId[]>;
@@ -1298,6 +1310,11 @@ export interface DesktopBridge {
     threadPopoutName?: string,
   ) => () => void;
   getWindowZoomFactor: () => number;
+  /**
+   * Whether the main window is out of view, which its page cannot see while a pop-out is open or
+   * an agent captures a browser tab.
+   */
+  onWindowHiddenStateChange: (listener: (hidden: boolean) => void) => () => void;
   getUpdateState: () => Promise<DesktopUpdateState>;
   /** `minimumVersion` is a track switch's checked release; nothing older is offered after. */
   setUpdateChannel: (
@@ -1436,7 +1453,9 @@ export interface DesktopPreviewBridge {
   setShown: (tabId: string, shown: boolean) => Promise<void>;
   /** Tells the tab's server whether its webview is drawn at full detail for a capture. */
   setCaptureDrawn: (tabId: string, drawn: boolean) => Promise<void>;
+  /** Closes DevTools when they are already open. */
   openDevTools: (tabId: string) => Promise<void>;
+  closeDevTools: (tabId: string) => Promise<void>;
   clearCookies: (environmentId: EnvironmentId, profileId?: string) => Promise<void>;
   clearCache: (environmentId: EnvironmentId, profileId?: string) => Promise<void>;
   getPreviewConfig: (
@@ -1463,6 +1482,8 @@ export interface DesktopPreviewBridge {
     readonly sourceProfileDirectory: string;
     readonly targetProfileId: string;
   }) => Promise<BrowserImportResult>;
+  /** Opens an http(s) page in that installed browser; false when it cannot, for a fallback. */
+  openUrlInBrowser: (sourceId: BrowserImportSourceId, url: string) => Promise<boolean>;
   setAnnotationTheme: (theme: DesktopPreviewAnnotationTheme) => Promise<void>;
   setAnnotationSendEnabled: (tabId: string, enabled: boolean) => Promise<void>;
   annotationVoice: {
@@ -1526,6 +1547,7 @@ export interface LocalApi {
       items: readonly ContextMenuItem<T>[],
       position?: { x: number; y: number },
       source?: ContextMenuSource,
+      options?: { minWidth: number },
     ) => Promise<T | null>;
     close: () => Promise<void>;
   };

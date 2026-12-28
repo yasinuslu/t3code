@@ -3,11 +3,11 @@
  * say it changed since. Keyed by thread; the value is the presentation's own `updatedAt`.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "./lib/storage";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 /** Threads remembered; the oldest looks fall off first so the record stays small. */
 const MAX_THREADS = 500;

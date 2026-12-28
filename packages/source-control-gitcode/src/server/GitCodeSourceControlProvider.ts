@@ -1,15 +1,15 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import {
-  SourceControlProviderError,
-  SourceControlProviderKind,
-  type ChangeRequest,
-} from "@t3tools/contracts";
 import type { SourceControlApiDiscoverySpec } from "@t3tools/source-control-core/server/discovery";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
 
 import * as GitCodeApi from "./GitCodeApi.ts";
+import {
+  SourceControlProviderError,
+  SourceControlProviderKind,
+  type ChangeRequest,
+} from "@t3tools/contracts/sourceControl";
 
 const KIND = SourceControlProviderKind.make("gitcode");
 

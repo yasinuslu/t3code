@@ -16,13 +16,14 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeFSP from "node:fs/promises";
 
-import { COMMON_PROFILE, type OrchestrationProjectShell } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveCodeProfiles } from "./CodeProfiles.ts";
+import { COMMON_PROFILE } from "@t3tools/contracts/environment";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 
 const MAX_PROFILE_NAME_LENGTH = 64;
 

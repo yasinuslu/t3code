@@ -1,14 +1,3 @@
-import {
-  EventId,
-  MessageId,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2Run,
-  type OrchestrationV2RunStatus,
-  ProviderInstanceId,
-  RunId,
-  RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -19,6 +8,19 @@ import {
   type SettledCheckShell,
 } from "./taskAutoComplete.ts";
 import { parseTaskMarkdown } from "./taskMarkdown.ts";
+import {
+  EventId,
+  MessageId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2Run,
+  OrchestrationV2RunStatus,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const A = ThreadId.make("thread-a");
 const B = ThreadId.make("thread-b");

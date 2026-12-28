@@ -3,7 +3,7 @@ import type {
   ContextBreakdown,
   ContextBreakdownCategoryKind,
   ContextBreakdownItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/contextBreakdown";
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set<ContextBreakdownCategoryKind>([
   "used",

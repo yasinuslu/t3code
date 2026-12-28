@@ -1,9 +1,9 @@
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   CodeProfile,
   CodeProfileAccountBalancing,
   CodeProfileBalancedAccount,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 
 export function splitDirs(value: string): string[] {
   return value

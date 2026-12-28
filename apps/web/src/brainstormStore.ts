@@ -195,7 +195,7 @@ export function useIsManagerThread(environmentId: string, threadId: string): boo
 }
 
 /** Brainstorm chats kept out of the lists; none while the manager is off, so they show as threads. */
-function useHiddenBrainstormKeys(): ReadonlySet<string> {
+export function useHiddenBrainstormKeys(): ReadonlySet<string> {
   const managerOn = useForkFeature("manager");
   const hidden = useBrainstormStore((state) => state.hiddenThreadKeys);
   return managerOn ? hidden : EMPTY_KEYS;

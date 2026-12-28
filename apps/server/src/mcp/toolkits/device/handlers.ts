@@ -1,3 +1,4 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type DeviceError,
   type DeviceHostId,
@@ -8,8 +9,7 @@ import {
   type DeviceSummary,
   DeviceToolUnavailableError,
   LOCAL_DEVICE_HOST_ID,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/device";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -21,6 +21,8 @@ import { threadWorkspaceRoot } from "../../../project/threadWorkspaceRoot.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { DeviceScreenshotToolkit, DeviceStandardToolkit, DeviceToolkit } from "./tools.ts";
+import * as SurfaceProofRecorder from "../../../surface/SurfaceProofRecorder.ts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 function agentDeviceTargetArgs(device: DeviceSummary): ReadonlyArray<string> {
   return device.platform === "ios"
@@ -36,7 +38,7 @@ const shellWord = (value: string) =>
 // PowerShell reads a quoted first word as a string, not a command, unless it follows `&`.
 const commandWord = (value: string, platform: NodeJS.Platform) =>
   platform === "win32" && !plainWord.test(value)
-    ? "& '" + value.replaceAll("'", "''") + "'"
+    ? "& '" + value.replace(/['\u2018-\u201b]/g, "$&$&") + "'"
     : shellWord(value);
 
 /** `targetArgs` are the flags the command still needs; a bound launcher needs none. */
@@ -57,8 +59,8 @@ function agentDeviceQuickStart(
     host?.kind === "simlock"
       ? [
           device.physical
-            ? "This is a real device leased from a Simlock pool (alpha in T3 Code). It is not wiped when the lease ends: Simlock removes apps that were not on it when it was enrolled (on an iPhone, not App Store or TestFlight apps) and leaves all other data, including keychain items, so call device_close with shutdown: true when you are done."
-            : "This device is leased from a Simlock pool (alpha in T3 Code). The lease returns it to the pool, wiped, when it ends, so call device_close with shutdown: true when you are done. It starts with no apps installed.",
+            ? "This is a real device leased from a Simlock pool. It is not wiped when the lease ends: Simlock removes apps that were not on it when it was enrolled (on an iPhone, not App Store or TestFlight apps) and leaves all other data, including keychain items, so call device_close with shutdown: true when you are done."
+            : "This device is leased from a Simlock pool. The lease returns it to the pool, wiped, when it ends, so call device_close with shutdown: true when you are done. It starts with no apps installed.",
           host.installDirectory
             ? `agent-device accepts install for this lease only when run from ${host.installDirectory}.`
             : "",
@@ -287,7 +289,53 @@ const settleClaims = Effect.fn("handlers.settleClaims")(function* (opened: {
   return holders;
 });
 
-const toolError = (error: DeviceError | DeviceToolUnavailableError) => error;
+const toolError = (error: DeviceError | DeviceToolUnavailableError | OrchestratorMcpFailure) =>
+  error;
+
+const resolveOpenDeviceSession = Effect.fn("handlers.resolveOpenDeviceSession")(function* (
+  threadId: ThreadId,
+  input: {
+    readonly hostId?: string | undefined;
+    readonly deviceId?: DeviceId | undefined;
+  },
+) {
+  const devices = yield* DeviceService.DeviceService;
+  const hostId =
+    input.hostId === undefined
+      ? undefined
+      : yield* resolveHostId((yield* devices.state).hosts, input.hostId);
+  const target =
+    input.deviceId === undefined
+      ? (yield* devices.sessionsForThread(threadId)).findLast(
+          (session) => hostId === undefined || session.hostId === hostId,
+        )
+      : Option.getOrUndefined(
+          yield* devices
+            .locateSession({ threadId, deviceId: input.deviceId, hostId })
+            .pipe(mapLocateErrors),
+        );
+  if (!target) {
+    return yield* new DeviceToolUnavailableError({
+      reason:
+        input.deviceId === undefined
+          ? "No device is open in this thread. Call device_open first."
+          : `Device ${input.deviceId} is not open in this thread. Call device_open first.`,
+    });
+  }
+  return target;
+});
+
+const deviceRecordingKey = (threadId: ThreadId, hostId: DeviceHostId, deviceId: DeviceId) =>
+  `device:${threadId}:${hostId}:${deviceId}`;
+
+const mapDeviceProofError = (error: SurfaceProofRecorder.SurfaceProofRecordingError) =>
+  new OrchestratorMcpFailure({
+    code:
+      error.code === "not_active" || error.code === "limit_reached"
+        ? "invalid_request"
+        : "orchestration_error",
+    message: error.message,
+  });
 
 const handlers = {
   device_list: McpToolAccess.readsAsCaller((input) =>
@@ -325,7 +373,15 @@ const handlers = {
     Effect.gen(function* () {
       const scope = yield* requireDeviceAccess;
       const devices = yield* DeviceService.DeviceService;
-      const state = yield* devices.list;
+      const known = yield* devices.state;
+      const knownHostId = yield* resolveHostId(known.hosts, input.hostId).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
+      // open checks the device itself; list only to find it, as listing waits on every host.
+      const listed = known.devices.some(
+        (device) => device.id === input.deviceId && device.hostId === knownHostId,
+      );
+      const state = listed ? known : yield* devices.list;
       if (state.hostStatus === "disabled") {
         return yield* new DeviceToolUnavailableError({
           reason:
@@ -422,29 +478,7 @@ const handlers = {
     Effect.gen(function* () {
       const scope = yield* requireDeviceAccess;
       const devices = yield* DeviceService.DeviceService;
-      const threadId = scope.thread.threadId;
-      const hostId =
-        input.hostId === undefined
-          ? undefined
-          : yield* resolveHostId((yield* devices.state).hosts, input.hostId);
-      const target =
-        input.deviceId === undefined
-          ? (yield* devices.sessionsForThread(threadId)).findLast(
-              (session) => hostId === undefined || session.hostId === hostId,
-            )
-          : Option.getOrUndefined(
-              yield* devices
-                .locateSession({ threadId, deviceId: input.deviceId, hostId })
-                .pipe(mapLocateErrors),
-            );
-      if (!target) {
-        return yield* new DeviceToolUnavailableError({
-          reason:
-            input.deviceId === undefined
-              ? "No device is open in this thread. Call device_open first."
-              : `Device ${input.deviceId} is not open in this thread. Call device_open first.`,
-        });
-      }
+      const target = yield* resolveOpenDeviceSession(scope.thread.threadId, input);
       const shot = yield* devices.screenshot(target);
       return {
         device: shot.device,
@@ -453,6 +487,118 @@ const handlers = {
           data: Buffer.from(shot.png).toString("base64"),
           ...pngDimensions(shot.png),
         },
+      };
+    }).pipe(Effect.mapError(toolError)),
+  ),
+  device_record: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* requireDeviceAccess;
+      const threadId = scope.thread.threadId;
+      const devices = yield* DeviceService.DeviceService;
+      const recorderOption = yield* Effect.serviceOption(SurfaceProofRecorder.SurfaceProofRecorder);
+      if (Option.isNone(recorderOption)) {
+        return yield* new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: "Proof recording service is unavailable on this server.",
+        });
+      }
+      const recorder = recorderOption.value;
+
+      if (input.action === "start") {
+        const target = yield* resolveOpenDeviceSession(threadId, input);
+        const key = deviceRecordingKey(threadId, target.hostId, target.deviceId);
+        let consecutiveFailures = 0;
+        const started = yield* recorder
+          .startPolling({
+            key,
+            threadId,
+            surface: "device",
+            ...(input.title ? { title: input.title } : {}),
+            intervalMs: 300,
+            captureFrame: Effect.fn("DeviceToolkit.captureRecordFrame")(function* () {
+              const live = yield* devices
+                .locateSession({
+                  threadId,
+                  hostId: target.hostId,
+                  deviceId: target.deviceId,
+                })
+                .pipe(Effect.orElseSucceed(() => Option.none()));
+              if (Option.isNone(live)) return "stop" as const;
+              const shotOption = yield* devices.screenshot(live.value).pipe(Effect.option);
+              if (Option.isSome(shotOption)) {
+                consecutiveFailures = 0;
+                return shotOption.value.png;
+              }
+              consecutiveFailures += 1;
+              return consecutiveFailures >= 5 ? ("stop" as const) : null;
+            }),
+          })
+          .pipe(Effect.mapError(mapDeviceProofError));
+        return {
+          ok: true,
+          action: "start" as const,
+          startedAt: started.startedAt,
+        };
+      }
+
+      const resolveActiveKey = Effect.gen(function* () {
+        if (input.deviceId !== undefined || input.hostId !== undefined) {
+          const target = yield* resolveOpenDeviceSession(threadId, input);
+          return deviceRecordingKey(threadId, target.hostId, target.deviceId);
+        }
+        const activeKey = yield* recorder.findKeyByPrefix(`device:${threadId}:`);
+        if (activeKey === null) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "No device recording is active in this thread.",
+          });
+        }
+        return activeKey;
+      });
+
+      const key = yield* resolveActiveKey;
+      if (input.action === "checkpoint") {
+        if (!input.title) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "Pass a short title when action='checkpoint'.",
+          });
+        }
+        const marked = yield* recorder
+          .checkpoint({
+            key,
+            title: input.title,
+            ...(input.status ? { status: input.status } : {}),
+            ...(input.detail ? { detail: input.detail } : {}),
+          })
+          .pipe(Effect.mapError(mapDeviceProofError));
+        return {
+          ok: true,
+          action: "checkpoint" as const,
+          offsetMs: marked.offsetMs,
+          checkpointCount: marked.checkpointCount,
+        };
+      }
+
+      const stopped = yield* recorder
+        .stop({
+          key,
+          ...(input.title ? { title: input.title } : {}),
+          ...(input.showInChat !== undefined ? { showInChat: input.showInChat } : {}),
+        })
+        .pipe(Effect.mapError(mapDeviceProofError));
+      return {
+        ok: true,
+        action: "stop" as const,
+        id: stopped.id,
+        path: stopped.path,
+        ...(stopped.recordingProof
+          ? {
+              recordingProof: stopped.recordingProof,
+              message:
+                "Proof recording shown inline above your reply. Don't repeat every checkpoint in prose; reply briefly with only what the recording doesn't already show.",
+            }
+          : {}),
       };
     }).pipe(Effect.mapError(toolError)),
   ),
@@ -478,6 +624,23 @@ const handlers = {
         ...(deviceId === undefined ? {} : { deviceId }),
         ...(input.shutdown === undefined ? {} : { shutdown: input.shutdown }),
       });
+      const recorderOption = yield* Effect.serviceOption(SurfaceProofRecorder.SurfaceProofRecorder);
+      if (Option.isSome(recorderOption)) {
+        const recorder = recorderOption.value;
+        if (hostId !== undefined && deviceId !== undefined) {
+          yield* recorder.abort(deviceRecordingKey(scope.thread.threadId, hostId, deviceId));
+        } else {
+          const prefix =
+            hostId !== undefined
+              ? `device:${scope.thread.threadId}:${hostId}:`
+              : `device:${scope.thread.threadId}:`;
+          let activeKey = yield* recorder.findKeyByPrefix(prefix);
+          while (activeKey !== null) {
+            yield* recorder.abort(activeKey);
+            activeKey = yield* recorder.findKeyByPrefix(prefix);
+          }
+        }
+      }
       return {};
     }).pipe(Effect.mapError(toolError)),
   ),

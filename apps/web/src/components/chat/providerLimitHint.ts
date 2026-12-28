@@ -1,6 +1,6 @@
-import type { ServerProvider } from "@t3tools/contracts";
 import { exhaustedLimitWindow } from "@t3tools/shared/usageLimits";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 /**
  * "Limit reached · resets in 3h 5m" when the provider's account is out of

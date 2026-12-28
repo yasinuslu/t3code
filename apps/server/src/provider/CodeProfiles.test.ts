@@ -3,7 +3,6 @@ import * as NodeChildProcess from "node:child_process";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import type { CodeProfile } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -11,6 +10,7 @@ import * as Path from "effect/Path";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as CodeProfiles from "./CodeProfiles.ts";
+import type { CodeProfile } from "@t3tools/contracts/settings";
 
 const withProfiles = <A, E>(
   codeProfiles: Record<string, CodeProfile>,

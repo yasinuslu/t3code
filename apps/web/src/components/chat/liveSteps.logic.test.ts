@@ -1,7 +1,7 @@
-import { NodeId, PlanId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { selectLiveTodoList, type TodoListPlan } from "./liveSteps.logic";
+import { NodeId, PlanId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 const threadId = ThreadId.make("thread-steps");
 const run = (id: string, ordinal: number, status: "running" | "completed" | "queued") => ({

@@ -1,8 +1,9 @@
-import { TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { v2Now, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
 import { backgroundCommandStatusLabel, deriveBackgroundCommands } from "./backgroundCommands.ts";
+import { TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 const base = {
   threadId: v2ThreadId,

@@ -18,19 +18,20 @@ import {
   changeRequestLinkResolver,
   changeRequestReferenceAutolinker,
   resolveChangeRequestMediaUrl,
+  resolveRelativeArtifactLink,
   withHttpsScheme,
 } from "@t3tools/client-runtime/pull-request-references";
 import {
   sourceControlClients,
   type ReferenceAutolink,
 } from "@t3tools/client-runtime/source-control-clients";
-import { SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts";
 import { assetUrlStateFromResult } from "@t3tools/client-runtime/state/assets";
 import { assetEnvironment } from "../../state/assets";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { nativePullRequestMarkdown } from "./pullRequestAutolinks";
 
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
@@ -49,14 +50,18 @@ import type {
   MarkdownImageSourceResolver,
 } from "../../native/SelectableMarkdownText";
 import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdownText.types";
+import { SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts/assets";
 
 const AutolinksContext = createContext<((text: string) => ReadonlyArray<ReferenceAutolink>) | null>(
   null,
 );
-const LinkResolverContext = createContext<((url: string) => string) | null>(null);
+export const LinkResolverContext = createContext<((url: string) => string) | null>(null);
 const LineBreaksContext = createContext(false);
 const GithubEmojiContext = createContext(false);
-const ChangeRequestUrlContext = createContext<string | null>(null);
+export const ChangeRequestContext = createContext<{
+  readonly provider: string;
+  readonly url: string;
+} | null>(null);
 
 export function PullRequestMarkdownRepository(props: {
   /** The change request the markdown belongs to, whose host decides what its text links. */
@@ -71,7 +76,7 @@ export function PullRequestMarkdownRepository(props: {
       ? null
       : changeRequestReferenceAutolinker({ provider, url });
   const resolveUrl = changeRequestLinkResolver(props.changeRequest);
-  const lineBreaks = sourceControlClients.find(provider ?? "")?.hardLineBreaks ?? false;
+  const host = sourceControlClients.find(provider ?? "");
   const target = pullRequestTarget(props.params);
   const project = useProject({
     environmentId: target.environmentId,
@@ -83,13 +88,15 @@ export function PullRequestMarkdownRepository(props: {
     : null;
   return (
     <AutolinksContext value={autolinks}>
-      <GithubEmojiContext value={provider === "github"}>
-        <LineBreaksContext value={lineBreaks}>
-          <ChangeRequestUrlContext value={url ?? null}>
+      <GithubEmojiContext value={host?.githubEmoji ?? false}>
+        <LineBreaksContext value={host?.hardLineBreaks ?? false}>
+          <ChangeRequestContext
+            value={provider === undefined || url === undefined ? null : { provider, url }}
+          >
             <LinkResolverContext value={resolveUrl}>
               <PullRequestMediaContext value={media}>{props.children}</PullRequestMediaContext>
             </LinkResolverContext>
-          </ChangeRequestUrlContext>
+          </ChangeRequestContext>
         </LineBreaksContext>
       </GithubEmojiContext>
     </AutolinksContext>
@@ -118,9 +125,13 @@ function usePullRequestImageSource(resolve: (url: string) => string): MarkdownIm
     [context, createUrl, httpBaseUrl, resolve],
   );
 }
-function resolvePullRequestMediaUrl(href: string, changeRequestUrl: string | null) {
+
+export function resolvePullRequestMediaUrl(
+  href: string,
+  changeRequest: { readonly provider: string; readonly url: string } | null,
+) {
   const url = withHttpsScheme(href);
-  return changeRequestUrl ? resolveChangeRequestMediaUrl(url, changeRequestUrl) : url;
+  return changeRequest ? resolveChangeRequestMediaUrl(url, changeRequest) : url;
 }
 
 function MarkdownImage(props: {
@@ -153,6 +164,7 @@ function MarkdownImage(props: {
 
 export function PullRequestMarkdown(props: {
   readonly markdown: string;
+  readonly artifactUrl?: string;
   readonly imageGroupMarkdown?: string;
   readonly lineBreaks?: boolean;
   /**
@@ -165,18 +177,21 @@ export function PullRequestMarkdown(props: {
   }) => boolean;
 }) {
   const mediaContext = useContext(PullRequestMediaContext);
-  const changeRequestUrl = useContext(ChangeRequestUrlContext);
+  const changeRequest = useContext(ChangeRequestContext);
   const resolveUrl = useContext(LinkResolverContext);
   const segments = useMemo(
-    () => splitPullRequestBody(props.markdown, markdownReferenceDefinitions),
-    [props.markdown],
+    () =>
+      splitPullRequestBody(props.markdown, markdownReferenceDefinitions, (url) =>
+        resolvePullRequestMediaUrl(resolveUrl?.(url) ?? url, changeRequest),
+      ),
+    [props.markdown, changeRequest, resolveUrl],
   );
   const [undoneTicks, setUndoneTicks] = useState(0);
   const gallery: FilePreviewItem[] = markdownImageSources(
     props.imageGroupMarkdown ?? props.markdown,
   )
     .map((href) => resolveUrl?.(href) ?? href)
-    .map((href) => resolvePullRequestMediaUrl(href, changeRequestUrl))
+    .map((href) => resolvePullRequestMediaUrl(href, changeRequest))
     .filter(
       (uri) =>
         /^https?:\/\//i.test(uri) &&
@@ -185,6 +200,7 @@ export function PullRequestMarkdown(props: {
     .map((uri) => pullRequestImageSource(uri, mediaContext));
   const segmentProps = {
     gallery,
+    artifactUrl: props.artifactUrl,
     lineBreaks: props.lineBreaks,
     undoneTicks,
     onTaskListChange: props.onTaskListChange,
@@ -201,6 +217,7 @@ export function PullRequestMarkdown(props: {
 
 function PullRequestBodySegmentView(props: {
   readonly segment: PullRequestBodySegment;
+  readonly artifactUrl: string | undefined;
   readonly gallery: FilePreviewItem[];
   readonly lineBreaks: boolean | undefined;
   readonly undoneTicks: number;
@@ -218,6 +235,7 @@ function PullRequestBodySegmentView(props: {
       <PullRequestMarkdownContent
         key={props.undoneTicks}
         markdown={prose.markdown}
+        artifactUrl={props.artifactUrl}
         gallery={props.gallery}
         lineBreaks={props.lineBreaks}
         onTaskListItemPress={
@@ -273,6 +291,7 @@ function PullRequestBodySegmentView(props: {
 
 function PullRequestMarkdownContent(props: {
   readonly markdown: string;
+  readonly artifactUrl: string | undefined;
   readonly gallery: FilePreviewItem[];
   readonly lineBreaks: boolean | undefined;
   readonly onTaskListItemPress?: SelectableMarkdownTextProps["onTaskListItemPress"];
@@ -280,12 +299,14 @@ function PullRequestMarkdownContent(props: {
   const hostLineBreaks = useContext(LineBreaksContext);
   const resolveUrl = useContext(LinkResolverContext);
   const mediaContext = useContext(PullRequestMediaContext);
-  const changeRequestUrl = useContext(ChangeRequestUrlContext);
-  const resolveMediaUrl = (href: string) => resolvePullRequestMediaUrl(href, changeRequestUrl);
+  const changeRequest = useContext(ChangeRequestContext);
+  const resolveMediaUrl = (href: string) => resolvePullRequestMediaUrl(href, changeRequest);
   const openPullRequest = useOpenPullRequest();
   const resolve = (href: string) => resolveMediaUrl(resolveUrl?.(href) ?? href);
   const openLink = (href: string) => {
-    void openPullRequest(resolve(href));
+    const link = resolveRelativeArtifactLink(href, props.artifactUrl);
+    if (link) void tryOpenWebLink(link, "pull-request");
+    else void openPullRequest(resolve(href));
   };
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   const renderImage: MarkdownImageRenderer = (image) => (
@@ -297,6 +318,7 @@ function PullRequestMarkdownContent(props: {
     <FilePreviewGallery value={props.gallery}>
       <SelectableMarkdownText
         markdown={props.markdown}
+        localFileLinks={false}
         preserveSoftBreaks={props.lineBreaks ?? hostLineBreaks}
         textStyle={styles.nativeTextStyle}
         onLinkPress={openLink}

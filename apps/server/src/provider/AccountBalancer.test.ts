@@ -1,11 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import {
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,6 +12,9 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as AccountBalancer from "./AccountBalancer.ts";
 import { CodeProfiles } from "./CodeProfiles.ts";
 import * as ProviderRegistryMock from "./testUtils/providerRegistryMock.ts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 const NOW = Date.parse("2026-10-13T12:00:00.000Z");
 const HOUR = 3_600_000;

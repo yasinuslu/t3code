@@ -4,11 +4,6 @@
  * machine's manager is a separate chat; switching moves nothing between them.
  * Shown in a manager's header; renders nothing with fewer than two.
  */
-import {
-  type EnvironmentId,
-  type ThreadId,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
 import { useMemo } from "react";
 
 import { useBrainstormStore, useManagerProfile } from "../../brainstormStore";
@@ -22,6 +17,8 @@ import {
 } from "@t3tools/client-runtime/state/thread-status";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SINGLE_MANAGER_KEY, isEnvironmentUnreachable, managerSlot } from "./brainstorm.logic";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
 export function ManagerMachineSwitcher(props: { readonly className?: string }) {
   const profile = useManagerProfile();

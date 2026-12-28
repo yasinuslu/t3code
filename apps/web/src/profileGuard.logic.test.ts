@@ -1,4 +1,3 @@
-import type { ServerProvider } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -6,6 +5,7 @@ import {
   providerProfileMismatch,
   serverHomeDirectory,
 } from "./profileGuard.logic";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 const provider = (
   configDir: { path: string; displayPath: string; profile?: string },

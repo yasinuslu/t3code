@@ -1,10 +1,10 @@
-import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
-
 import { useForkFeature } from "../forkFeatures";
 import { projectCodeProfile, serverHomeDirectory } from "../profileGuard.logic";
 import { useSpaceStore } from "../spaceStore";
 import { filesystemEnvironment } from "../state/filesystem";
 import { useEnvironmentQuery } from "../state/query";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 /**
  * The code profile of a project, or null when unknown. Prefers the server's

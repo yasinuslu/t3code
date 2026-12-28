@@ -1,9 +1,3 @@
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
-} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -15,6 +9,9 @@ import {
   rankBalancedAccounts,
   selectionForProfile,
 } from "./accountBalancing.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 const now = Date.parse("2026-10-13T12:00:00.000Z");
 const claude = ProviderInstanceId.make("claude");
@@ -109,6 +106,16 @@ describe("rankBalancedAccounts", () => {
       rank(providers(used), { accounts }).ranked[0]?.instance.instanceId;
     expect(first(50)).toBe(claude);
     expect(first(70)).toBe(claude2);
+  });
+
+  it("keeps a full account that may go into overage, after one with quota left", () => {
+    const { ranked } = rank([
+      provider(claude, "claudeAgent", {}, [
+        { ...usageWindow("monthly", 100), overageAllowed: true },
+      ]),
+      provider(claude2, "claudeAgent", {}, [usageWindow("monthly", 90)]),
+    ]);
+    expect(ranked.map((account) => account.instance.instanceId)).toEqual([claude2, claude]);
   });
 
   it("skips limited accounts, by a full window or a limit a turn hit", () => {

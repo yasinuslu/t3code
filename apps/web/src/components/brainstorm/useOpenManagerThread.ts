@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { getMessages } from "gt-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { useBrainstormStore, useManagerProfile } from "../../brainstormStore";
@@ -9,6 +9,7 @@ import { useEnvironment } from "../../state/environments";
 import { formatEnvironmentQueryError } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { isEnvironmentUnreachable, managerSlot } from "./brainstorm.logic";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 function parseThreadKey(key: string) {
   const separator = key.indexOf(":");
@@ -84,9 +85,12 @@ export function useEnsureManagerThread(): ManagerThreadState {
     }
     let cancelled = false;
     setFailure(null);
-    void openManager(environmentId, profile).then((result) => {
+    void openManager(environmentId, profile).then(async (result) => {
       if (!cancelled && result._tag === "Failure") {
-        setFailure({ profile, message: formatEnvironmentQueryError(result.cause) });
+        setFailure({
+          profile,
+          message: formatEnvironmentQueryError(result.cause, await getMessages()),
+        });
       }
     });
     return () => {

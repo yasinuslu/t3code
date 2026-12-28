@@ -1,3 +1,4 @@
+import type { HostPowerSnapshot } from "@t3tools/contracts/background";
 import {
   DesktopHostTelemetryMessage,
   type DesktopHostTelemetrySnapshot,
@@ -6,8 +7,8 @@ import {
   type DesktopTelemetryCommitDesktopUpdate,
   type DesktopTelemetryRequestDesktopUpdate,
   type DesktopUpdateStatusReport,
-  type HostPowerSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/resourceTelemetry";
+import type { DesktopCuaDriverReport, DesktopCuaDriverRequest } from "@t3tools/contracts/cua";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -24,6 +25,7 @@ import * as Stream from "effect/Stream";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as DesktopLowPowerMode from "./DesktopLowPowerMode.ts";
 import * as DesktopRendererHistory from "./DesktopRendererHistory.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 
@@ -40,6 +42,7 @@ type PowerEvent =
   | { readonly type: "locked"; readonly value: boolean }
   | { readonly type: "suspended"; readonly value: boolean }
   | { readonly type: "onBattery"; readonly value: boolean }
+  | { readonly type: "lowPowerMode"; readonly value: HostPowerSnapshot["lowPowerMode"] }
   | { readonly type: "thermal"; readonly value: HostPowerSnapshot["thermalState"] }
   | { readonly type: "speedLimit"; readonly value: number };
 
@@ -51,6 +54,7 @@ interface PowerState {
   readonly suspendedEventPending: boolean;
   readonly onBattery: HostPowerSnapshot["onBattery"];
   readonly onBatteryEventPending: boolean;
+  readonly lowPowerMode: HostPowerSnapshot["lowPowerMode"];
   readonly thermalState: HostPowerSnapshot["thermalState"];
   readonly speedLimitPercent: Option.Option<number>;
 }
@@ -65,6 +69,9 @@ export class DesktopTelemetryPublisher extends Context.Service<
   {
     readonly latest: Effect.Effect<Option.Option<DesktopHostTelemetrySnapshot>>;
     readonly changes: Stream.Stream<DesktopHostTelemetrySnapshot>;
+    readonly cuaRequests: Stream.Stream<DesktopCuaDriverRequest>;
+    readonly publishCuaReport: (report: DesktopCuaDriverReport) => Effect.Effect<void>;
+    readonly encodedForSource: (sourceId: string) => Stream.Stream<Uint8Array>;
     readonly encoded: Stream.Stream<Uint8Array>;
     readonly handleControlForSource: (
       sourceId: string,
@@ -114,6 +121,8 @@ function updatePowerState(state: PowerState, event: PowerEvent): PowerState {
         onBattery: booleanState(event.value),
         onBatteryEventPending: true,
       };
+    case "lowPowerMode":
+      return { ...state, lowPowerMode: event.value };
     case "thermal":
       return { ...state, thermalState: event.value };
     case "speedLimit":
@@ -134,6 +143,7 @@ function sampleInterval(
   if (
     power.suspended ||
     power.locked === "true" ||
+    power.lowPowerMode === "true" ||
     power.thermalState === "serious" ||
     power.thermalState === "critical"
   ) {
@@ -147,6 +157,7 @@ function sampleInterval(
 export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   const electronApp = yield* ElectronApp.ElectronApp;
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
+  const lowPowerMode = yield* DesktopLowPowerMode.DesktopLowPowerMode;
   const shell = yield* ElectronShell.ElectronShell;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
   const shellEnvironment = yield* DesktopShellEnvironment.DesktopShellEnvironment;
@@ -160,6 +171,7 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
     suspendedEventPending: false,
     onBattery: booleanState(yield* powerMonitor.isOnBatteryPower),
     onBatteryEventPending: false,
+    lowPowerMode: "unknown",
     thermalState: yield* powerMonitor.getCurrentThermalState,
     speedLimitPercent: Option.none(),
   };
@@ -170,12 +182,15 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   });
   const powerEvents = yield* Queue.unbounded<PowerEvent>();
   const sampleTriggers = yield* Queue.sliding<void>(1);
+  const lowPowerTriggers = yield* Queue.sliding<void>(1);
   const diagnosticsDemandSources = yield* Ref.make<ReadonlySet<string>>(new Set());
   const latest = yield* Ref.make(Option.none<DesktopHostTelemetrySnapshot>());
   const changes = yield* PubSub.sliding<DesktopHostTelemetrySnapshot>(8);
   const sequence = yield* Ref.make(0);
   const latestUpdateReport = yield* Ref.make(Option.none<DesktopUpdateStatusReport>());
   const updateReportChanges = yield* PubSub.sliding<DesktopUpdateStatusReport>(16);
+  const cuaRequests = yield* Queue.unbounded<DesktopCuaDriverRequest>();
+  const cuaReports = yield* PubSub.unbounded<DesktopCuaDriverReport>();
   const updateRequestQueue = yield* Queue.unbounded<DesktopTelemetryRequestDesktopUpdate>();
   const updateCommitQueue = yield* Queue.unbounded<DesktopTelemetryCommitDesktopUpdate>();
   const updateCancellationQueue = yield* Queue.unbounded<DesktopTelemetryCancelDesktopUpdate>();
@@ -198,10 +213,29 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
   );
   yield* Effect.forever(
     Queue.take(powerEvents).pipe(
-      Effect.flatMap((event) => Ref.update(powerState, (state) => updatePowerState(state, event))),
-      Effect.andThen(Queue.offer(sampleTriggers, undefined)),
+      Effect.tap((event) => Ref.update(powerState, (state) => updatePowerState(state, event))),
+      Effect.tap(() => Queue.offer(sampleTriggers, undefined)),
+      Effect.tap((event) =>
+        event.type === "onBattery" || (event.type === "suspended" && !event.value)
+          ? Queue.offer(lowPowerTriggers, undefined)
+          : Effect.void,
+      ),
     ),
   ).pipe(Effect.forkScoped);
+
+  // Separate from sampling: a stalled system bus must not hold back suspend or lock snapshots.
+  yield* Effect.gen(function* () {
+    while (true) {
+      const value = yield* lowPowerMode.read;
+      const currentPower = yield* Ref.get(powerState);
+      if (value !== currentPower.lowPowerMode) offer({ type: "lowPowerMode", value });
+      const interval = sampleInterval(currentPower, false, yield* Ref.get(hostPowerIntervals));
+      yield* Effect.raceFirst(
+        Queue.take(lowPowerTriggers),
+        Effect.sleep(Duration.max(interval, CONSTRAINED_SAMPLE_INTERVAL)),
+      );
+    }
+  }).pipe(Effect.forkScoped);
 
   const sampleOnce =
     /* Periodic telemetry sampling should not generate its own tracing traffic. */
@@ -270,7 +304,7 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
             locked: observedPower.locked,
             suspended: observedPower.suspended,
             onBattery: observedPower.onBattery,
-            lowPowerMode: "unknown",
+            lowPowerMode: observedPower.lowPowerMode,
             thermalState: observedPower.thermalState,
             stale: false,
             updatedAt: sampledAt,
@@ -326,6 +360,10 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
     message,
   ) => {
     switch (message.type) {
+      case "cuaDriverRequest":
+        return sourceId === "primary"
+          ? Queue.offer(cuaRequests, message).pipe(Effect.asVoid)
+          : Effect.void;
       case "setDiagnosticsDemand":
         return Ref.modify(diagnosticsDemandSources, (sources) => {
           const previous = sources.size > 0;
@@ -374,6 +412,16 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
           ? Effect.void
           : Queue.offer(sampleTriggers, undefined).pipe(Effect.asVoid),
       ),
+      Effect.andThen(
+        sourceId === "primary"
+          ? Queue.offer(cuaRequests, {
+              version: 1,
+              type: "cuaDriverRequest",
+              requestId: "desktop-primary-detached",
+              enabled: false,
+            }).pipe(Effect.asVoid)
+          : Effect.void,
+      ),
     );
 
   const snapshots = Stream.unwrap(
@@ -408,7 +456,12 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
       type: "desktopTelemetryHello",
       electronPid: process.pid,
     } as const),
-    Stream.merge(Stream.merge(snapshots, updateReports), shellEnvironment.updates),
+    Stream.merge(
+      Stream.merge(Stream.merge(snapshots, updateReports), shellEnvironment.updates),
+      rendererHistory.mainRendererGone.pipe(
+        Stream.map((reason) => ({ version: 1, type: "desktopRendererGone", reason }) as const),
+      ),
+    ),
   ).pipe(Stream.map((message) => textEncoder.encode(`${encodeMessage(message)}\n`)));
 
   const publishUpdateReport: DesktopTelemetryPublisher["Service"]["publishUpdateReport"] = (
@@ -423,6 +476,24 @@ export const make = Effect.fn("desktop.telemetryPublisher.make")(function* () {
     latest: Ref.get(latest),
     changes: Stream.fromPubSub(changes),
     encoded,
+    encodedForSource: (sourceId) =>
+      sourceId === "primary"
+        ? Stream.unwrap(
+            Effect.gen(function* () {
+              const subscription = yield* PubSub.subscribe(cuaReports);
+              return Stream.merge(
+                encoded,
+                Stream.fromSubscription(subscription).pipe(
+                  Stream.map((report) => textEncoder.encode(`${encodeMessage(report)}\n`)),
+                ),
+              );
+            }),
+          )
+        : encoded,
+    cuaRequests: Stream.fromQueue(cuaRequests),
+    publishCuaReport: Effect.fn("DesktopTelemetryPublisher.publishCuaReport")((report) =>
+      PubSub.publish(cuaReports, report).pipe(Effect.asVoid),
+    ),
     handleControlForSource,
     removeControlSource,
     publishUpdateReport,

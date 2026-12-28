@@ -1,4 +1,3 @@
-import { CommandId, type ThreadId } from "@t3tools/contracts";
 import { isLoopbackPreviewUrl, normalizePreviewLinkUrl } from "@t3tools/shared/threadPreviewLinks";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -14,6 +13,7 @@ import {
   PreviewLinkUrlLoopbackError,
   PreviewLinksToolkit,
 } from "./tools.ts";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;

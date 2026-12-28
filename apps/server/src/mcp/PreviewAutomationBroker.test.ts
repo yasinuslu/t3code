@@ -2,17 +2,16 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
 import { expect, it } from "@effect/vitest";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PreviewTabId } from "@t3tools/contracts/preview";
 import {
-  EnvironmentId,
   PreviewAutomationClientDisconnectedError,
-  PreviewTabId,
-  ProviderInstanceId,
-  ThreadId,
+  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
   type PreviewAutomationHost,
   type PreviewAutomationRequest,
   type PreviewAutomationStreamEvent,
-  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -22,10 +21,15 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { PreviewBrowserRootError } from "../preview/PreviewBrowserHost.ts";
+import * as ServerConfig from "../config.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 
 const makeBroker = PreviewAutomationBroker.make.pipe(
-  Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Effect.provide(
+    ServerConfig.layerTest(process.cwd(), { prefix: "t3-preview-broker-test-" }).pipe(
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    ),
+  ),
 );
 
 const scope = {
@@ -46,6 +50,14 @@ const makeHost = (overrides: Partial<PreviewAutomationHost> = {}): PreviewAutoma
   environmentId: scope.environmentId,
   ...overrides,
 });
+
+const EXTERNAL_HOST = {
+  sessionId: "session-1",
+  label: "Chrome on Linux",
+  browserName: "Chrome",
+  os: "Linux",
+  loopbackShared: false,
+};
 
 type RoutedRequest = PreviewAutomationRequest & {
   readonly connectionId: PreviewAutomationStreamEvent["connectionId"];
@@ -146,6 +158,12 @@ it.effect.each([
     message: "page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:4719/",
   },
   {
+    clientId: "ext-browser",
+    external: true,
+    shown: true,
+    message: "The user took this tab back. Open a new tab if you still need one.",
+  },
+  {
     clientId: SERVER_BROWSER_AUTOMATION_CLIENT_ID,
     shown: true,
     message: new PreviewBrowserRootError().message,
@@ -158,10 +176,15 @@ it.effect.each([
   },
 ])(
   "preserves server browser failure guidance ($clientId)",
-  ({ clientId, shown, message, displayedReason }) =>
+  ({ clientId, external, shown, message, displayedReason }) =>
     Effect.gen(function* () {
       const broker = yield* makeBroker;
-      const requests = requestsFrom(yield* broker.connect(makeHost({ clientId })));
+      const requests = requestsFrom(
+        yield* broker.connect(
+          makeHost({ clientId }),
+          external === true ? { external: EXTERNAL_HOST } : {},
+        ),
+      );
       yield* Stream.runForEach(requests, (request) =>
         broker.respond({
           clientId,
@@ -176,7 +199,12 @@ it.effect.each([
       ).pipe(Effect.forkScoped);
       yield* Effect.yieldNow;
       const error = yield* broker
-        .invoke<void>({ scope, operation: "open", input: {} })
+        .invoke<void>({
+          scope,
+          operation: "open",
+          input: {},
+          ...(external === true ? { browserHostId: clientId } : {}),
+        })
         .pipe(Effect.flip);
       expect(error._tag).toBe("PreviewAutomationExecutionError");
       expect(error.message.isWellFormed()).toBe(true);
@@ -723,4 +751,157 @@ it.effect("forgets a current tab that closed elsewhere instead of naming it", ()
       expect(routed.at(-1)?.tabId).toBeUndefined();
     }),
   ),
+);
+
+type TabAsk = readonly [
+  operation: "open" | "status" | "navigate" | "close",
+  answer: string | null,
+  named?: string,
+];
+const openNew: TabAsk = ["open", "tab-new"];
+const openReused: TabAsk = ["open", "tab-current"];
+const status: TabAsk = ["status", "tab-person"];
+const navigateNamed: TabAsk = ["navigate", "tab-named", "tab-named"];
+const navigateMissing: TabAsk = ["navigate", null];
+const statusMissing: TabAsk = ["status", null];
+const closeCurrent: TabAsk = ["close", "tab-current"];
+const statusNamed: TabAsk = ["status", "tab-named", "tab-named"];
+
+// Requests are sent in `asked` order and answered in `order`; a null answer means the tab is missing,
+// which a status reports as a success and everything else as an error.
+it.effect.each<{
+  name: string;
+  asked: ReadonlyArray<TabAsk>;
+  order: ReadonlyArray<number>;
+  expected: string | undefined;
+  fresh?: boolean;
+}>([
+  { name: "open, status", asked: [openNew, status], order: [0, 1], expected: "tab-new" },
+  { name: "status, open", asked: [openNew, status], order: [1, 0], expected: "tab-new" },
+  {
+    name: "status, named action",
+    asked: [navigateNamed, status],
+    order: [1, 0],
+    expected: "tab-named",
+  },
+  {
+    name: "status, newer named action, open",
+    asked: [openNew, navigateNamed, status],
+    order: [2, 1, 0],
+    expected: "tab-named",
+  },
+  {
+    name: "close, open reusing the closed tab",
+    asked: [openReused, closeCurrent],
+    order: [1, 0],
+    expected: undefined,
+  },
+  {
+    name: "missing tab, open reusing it",
+    asked: [openReused, navigateMissing],
+    order: [1, 0],
+    expected: undefined,
+  },
+  {
+    name: "close, open of a new tab",
+    asked: [openNew, closeCurrent],
+    order: [1, 0],
+    expected: "tab-new",
+  },
+  {
+    name: "status without a tab, open reusing the missing tab",
+    asked: [openReused, statusMissing],
+    order: [1, 0],
+    expected: undefined,
+  },
+  {
+    name: "status without a tab, open of a new tab",
+    asked: [openNew, statusMissing],
+    order: [1, 0],
+    expected: "tab-new",
+  },
+  {
+    name: "open of a new tab, status without a tab",
+    asked: [openNew, statusMissing],
+    order: [0, 1],
+    expected: "tab-new",
+  },
+  {
+    name: "status of another, missing tab",
+    asked: [["status", null, "tab-named"]],
+    order: [0],
+    expected: "tab-current",
+  },
+  {
+    name: "missing tab, newer status of another tab",
+    asked: [navigateMissing, statusNamed],
+    order: [0, 1],
+    expected: "tab-named",
+  },
+  {
+    name: "status without any tab, older status",
+    asked: [status, statusMissing],
+    order: [1, 0],
+    expected: undefined,
+    fresh: true,
+  },
+  {
+    name: "first open, status without any tab",
+    asked: [openNew, statusMissing],
+    order: [0, 1],
+    expected: "tab-new",
+    fresh: true,
+  },
+])("keeps the agent's newest tab pick when answers land as $name", (row) =>
+  Effect.gen(function* () {
+    const broker = yield* makeBroker;
+    const received = yield* Queue.unbounded<RoutedRequest>();
+    const requests = requestsFrom(
+      yield* broker.connect(
+        makeHost({ supportedOperations: ["open", "status", "navigate", "close"] }),
+      ),
+    );
+    yield* Stream.runForEach(requests, (request) => Queue.offer(received, request)).pipe(
+      Effect.forkScoped,
+    );
+    yield* Effect.yieldNow;
+    const ask = Effect.fnUntraced(function* ([operation, tabId, named]: TabAsk) {
+      const fiber = yield* broker
+        .invoke({
+          scope,
+          operation,
+          input: {},
+          ...(named === undefined ? {} : { tabId: PreviewTabId.make(named) }),
+        })
+        .pipe(Effect.exit, Effect.forkScoped);
+      const request = yield* Queue.take(received);
+      const fails = tabId === null && operation !== "status";
+      const reply = {
+        clientId: "client-1",
+        connectionId: request.connectionId,
+        requestId: request.requestId,
+      };
+      const answer = broker
+        .respond(
+          fails
+            ? {
+                ...reply,
+                ok: false,
+                error: { _tag: "PreviewAutomationTabNotFoundError", message: "No tab." },
+              }
+            : { ...reply, ok: true, result: { tabId } },
+        )
+        .pipe(
+          Effect.andThen(Fiber.join(fiber)),
+          Effect.map((exit) => expect(exit._tag).toBe(fails ? "Failure" : "Success")),
+        );
+      return { request, answer };
+    });
+    if (!row.fresh) yield* (yield* ask(openReused)).answer;
+    const pending = yield* Effect.forEach(row.asked, ask);
+
+    for (const index of row.order) yield* pending[index]!.answer;
+
+    expect((yield* ask(status)).request.tabId).toBe(row.expected);
+  }),
 );

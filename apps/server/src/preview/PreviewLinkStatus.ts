@@ -1,9 +1,3 @@
-import {
-  PREVIEW_STATUS_PATH,
-  type PreviewLinkStatusInput,
-  type PreviewLinkStatusResult,
-  ThreadPreviewLinkState,
-} from "@t3tools/contracts";
 import { previewLinkOrigin } from "@t3tools/shared/threadPreviewLinks";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -12,7 +6,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import {
+  PREVIEW_STATUS_PATH,
+  type PreviewLinkStatusInput,
+  type PreviewLinkStatusResult,
+  ThreadPreviewLinkState,
+} from "@t3tools/contracts/threadPreviewLink";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 
 const STATUS_TIMEOUT = Duration.millis(1_500);
 const STATUS_TTL = Duration.seconds(5);

@@ -3,7 +3,7 @@ import type {
   PresentationMark,
   PresentationPage,
   ThreadPresentation,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadPresentation";
 
 /** One page of a thread's presentation, ready to render. */
 export type Slide = SlideBody & {

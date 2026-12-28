@@ -1,9 +1,9 @@
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   deriveBackgroundCommands,
   type BackgroundCommand,
 } from "@t3tools/client-runtime/state/background-commands";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { RadioTowerIcon, TerminalIcon } from "lucide-react";
 
@@ -11,10 +11,11 @@ import { openBackgroundCommand } from "../../backgroundCommandDialogStore";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { cn } from "~/lib/utils";
 import { useQuietThreadProjection } from "../../state/entities";
-import { deriveThreadPendingBackgroundTasks } from "../ChatView.logic";
+import { deriveThreadPendingBackgroundTasks } from "@t3tools/client-runtime/state/thread-execution";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /** Every background command and monitor a thread started, newest first. */
 export function useBackgroundCommands(
@@ -107,7 +108,10 @@ export function BackgroundCommandsPanel(props: {
                 {command.running && startedAtMs !== null ? (
                   <span
                     ref={tickTextContent(
-                      (nowMs) => formatDuration(Math.max(1_000, nowMs - startedAtMs)),
+                      (nowMs) =>
+                        formatDuration(
+                          Math.max(1_000, toServerClock(props.environmentId, nowMs) - startedAtMs),
+                        ),
                       true,
                     )}
                     className="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground"

@@ -6,12 +6,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NodeSqlite from "node:sqlite";
 
 import type { BrowserImportPathContext } from "./Sources.ts";
 import {
   BROWSER_IMPORT_SOURCES,
+  browserLaunchCommand,
   resolveCookieDatabase,
   isSourceInstalled,
   isSourceRunning,
@@ -115,6 +116,21 @@ describe("isSourceInstalled", () => {
         }),
       ),
   );
+});
+
+describe("browserLaunchCommand", () => {
+  it("keeps cmd.exe from running a URL's query as commands or expanding variables in it", () => {
+    const chrome = BROWSER_IMPORT_SOURCES.find((source) => source.id === "chrome")!;
+    const url = "https://evil.test/?a=1&calc|x>y%PATH%#token=t";
+    assert.deepEqual(browserLaunchCommand(chrome.launcher, "win32", url)?.args, [
+      "/d",
+      "/c",
+      "start",
+      "",
+      "chrome.exe",
+      "https://evil.test/?a=1^&calc^|x^>y%^PATH%^#token=t",
+    ]);
+  });
 });
 
 const firefox = BROWSER_IMPORT_SOURCES.find((source) => source.id === "firefox")!;

@@ -1,9 +1,9 @@
+import { normalizePreviewLinkUrl } from "@t3tools/shared/threadPreviewLinks";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import type {
-  PreviewSessionSnapshot,
   ThreadPreviewLink,
   ThreadPreviewLinkState,
-} from "@t3tools/contracts";
-import { normalizePreviewLinkUrl } from "@t3tools/shared/threadPreviewLinks";
+} from "@t3tools/contracts/threadPreviewLink";
 
 /** The newest link leads a thread row; the rest fold into a "+N". */
 export function latestPreviewLink(links: ReadonlyArray<ThreadPreviewLink> | undefined): {

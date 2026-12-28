@@ -1,5 +1,4 @@
 // @effect-diagnostics nodeBuiltinImport:off - small sync store helper.
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as NodeCrypto from "node:crypto";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -8,6 +7,7 @@ import * as Path from "effect/Path";
 import { createDeterministicAttachmentId } from "../../../attachmentStore.ts";
 import * as ServerConfig from "../../../config.ts";
 import { unavailable } from "../../threadAccess.ts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 export const MAX_STORED_FILE_BYTES = 16 * 1024 * 1024;
 

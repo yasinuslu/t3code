@@ -1,4 +1,3 @@
-import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import {
   extractPreviewLinkCandidates,
@@ -18,6 +17,7 @@ import * as PreviewLinkStatus from "../preview/PreviewLinkStatus.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /** A report rarely names more previews than this; the rest are background links. */
 const MAX_REPORT_ORIGINS = 5;

@@ -1,16 +1,3 @@
-import {
-  type BrainstormSpace,
-  BrainstormError,
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  RuntimeRequestId,
-  ThreadId,
-  type OrchestrationProjectShell,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -18,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import type { Tool } from "effect/ai";
 
 import {
   type BrainstormContext,
@@ -34,6 +20,21 @@ import { liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
 import * as BrainstormHandlers from "./handlers.ts";
 import { threadStatusOf } from "./handlers.ts";
 import { BrainstormToolkit } from "./tools.ts";
+import {
+  EnvironmentId,
+  ProjectId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { type BrainstormSpace, BrainstormError } from "@t3tools/contracts/brainstorm";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type {
+  OrchestrationV2ServerCommand,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type * as Tool from "effect/ai/Tool";
 
 const SPACES: ReadonlyArray<BrainstormSpace> = [
   { id: "all", name: "All", kind: "all", profile: null },

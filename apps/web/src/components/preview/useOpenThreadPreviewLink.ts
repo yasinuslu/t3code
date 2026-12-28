@@ -1,4 +1,3 @@
-import type { ScopedThreadRef, ThreadPreviewLinkState } from "@t3tools/contracts";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { useCallback } from "react";
 
@@ -18,6 +17,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 
 import { toastManager } from "../ui/toast";
 import { findPreviewTabForUrl } from "./threadPreviewLinkChip.logic";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadPreviewLinkState } from "@t3tools/contracts/threadPreviewLink";
 
 /** Opens the URL in the system browser, or a new tab on web. Called synchronously from a click so web popups are not blocked. */
 export function openPreviewLinkExternally(url: string): void {

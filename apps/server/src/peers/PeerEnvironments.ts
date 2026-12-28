@@ -1,32 +1,8 @@
 /**
  * Other T3 servers ("peers") this server can reach on the user's behalf.
- *
- * A peer is provisioned once with `t3 peer add`: its HTTP base URL and a
- * bearer token issued on that peer (`t3 auth session issue`). Both live in the
- * server's secret store. Every operation opens one authenticated WebSocket RPC
- * connection, does its calls and closes it, so an offline peer costs nothing
- * until it is asked for.
+ * Each call opens and closes its own connection, so an offline peer costs nothing until asked for.
  */
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
-import {
-  CommandId,
-  type EnvironmentId,
-  ExecutionEnvironmentDescriptor,
-  MessageId,
-  type ModelSelection,
-  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
-  ORCHESTRATION_PROTOCOL_VERSION,
-  ORCHESTRATION_V2_WS_METHODS,
-  type OrchestrationV2ShellSnapshot,
-  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  type ProviderInteractionMode,
-  type RuntimeMode,
-  ThreadId,
-  WsRpcGroup,
-} from "@t3tools/contracts";
 import { formatThreadMarkdownLink } from "../mcp/threadMarkdownLink.ts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -37,11 +13,36 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { RpcClient, RpcSerialization } from "effect/rpc";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { lastActivityOf, threadStatusOf } from "../mcp/toolkits/brainstorm/handlers.ts";
+import {
+  CommandId,
+  type EnvironmentId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  ExecutionEnvironmentDescriptor,
+  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+  ORCHESTRATION_PROTOCOL_VERSION,
+} from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2ShellSnapshot,
+  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { WsRpcGroup } from "@t3tools/contracts/rpc";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
 
 const PEER_ENVIRONMENTS_SECRET = "peer-environments";
 
@@ -156,13 +157,11 @@ export interface PeerLaunchInput {
   readonly modelSelection?: ModelSelection | undefined;
   readonly runtimeMode?: RuntimeMode | undefined;
   readonly interactionMode?: ProviderInteractionMode | undefined;
+  readonly cleanContext?: boolean | undefined;
   readonly workspace?: "root" | "worktree" | undefined;
   readonly branch?: string | undefined;
   readonly baseRef?: string | undefined;
 }
-
-// ---------------------------------------------------------------------------
-// Pure helpers
 
 /** The peer's HTTP base URL without a trailing slash, or null when it is not http(s). */
 export function normalizePeerUrl(raw: string): string | null {
@@ -274,9 +273,6 @@ const describeCause = (cause: unknown): string => {
   }
   return String(cause);
 };
-
-// ---------------------------------------------------------------------------
-// Service
 
 export class PeerEnvironments extends Context.Service<
   PeerEnvironments,
@@ -557,6 +553,12 @@ const make = Effect.gen(function* () {
         });
       }
       const descriptor = yield* fetchDescriptor(peer);
+      if (input.cleanContext === true && descriptor.capabilities.cleanThreads !== true) {
+        return yield* new PeerRequestError({
+          peer: name,
+          detail: "Its T3 Code version cannot start clean threads.",
+        });
+      }
       const commandId = CommandId.make(yield* newId);
       const threadId = ThreadId.make(yield* newId);
       const launched = yield* withClient(peer, (client) =>
@@ -587,6 +589,7 @@ const make = Effect.gen(function* () {
             modelSelection,
             runtimeMode: input.runtimeMode ?? "full-access",
             interactionMode: input.interactionMode ?? "default",
+            ...(input.cleanContext === true ? { cleanContext: true } : {}),
             workspaceStrategy,
             initialMessage: { text: input.text, attachments: [] },
           }).pipe(Effect.mapError(rpcFailure(peer, "Launching the thread")));

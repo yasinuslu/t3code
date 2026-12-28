@@ -1,6 +1,9 @@
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthAdministrativeClientScopes, connectDeviceVerificationCode } from "@t3tools/contracts";
+import {
+  AuthAdministrativeClientScopes,
+  connectDeviceVerificationCode,
+} from "@t3tools/contracts/auth";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -262,6 +265,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
             (yield* serverAuth.listPairingLinks()).some((link) => link.connectDeviceRequest),
           ).toBe(false);
         }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
+    it.effect("lists each T3 Connect client under the name it sent", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const admin = yield* serverAuth.issueSession({ label: "Owner" });
+        const names = ["T3 Code Desktop", "T3 Code Web"];
+        for (const label of names) {
+          const { thumbprint: proofKeyThumbprint } = makeDpopKey();
+          const { credential } = yield* serverAuth.issueConnectCredential({
+            proofKeyThumbprint,
+            requireApproval: false,
+          });
+          yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
+            credential,
+            undefined,
+            { ...requestMetadata, label },
+            { proofKeyThumbprint },
+          );
+        }
+
+        const listed = (yield* serverAuth.listClientSessions(admin.sessionId))
+          .filter((session) => session.subject === EnvironmentAuth.CLOUD_CONNECT_SUBJECT)
+          .map((session) => session.client.label);
+        expect(listed.toSorted()).toEqual(names);
+      }).pipe(Effect.provide(layerEnvironmentAuth())),
     );
 
     it.effect("renews a pairing-link DPoP session in place while its device keeps using it", () =>
@@ -950,6 +979,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           expect((yield* serverAuth.authenticateHttpRequest(request)).sessionId).toBe(
             bearer.sessionId,
           );
+
+          // The browser extension sends its own token, and the browser adds the user's cookie.
+          const sessions = yield* SessionStore.SessionStore;
+          const browser = yield* serverAuth.createBrowserSession(
+            (yield* serverAuth.issuePairingCredential()).credential,
+            requestMetadata,
+          );
+          const withCookie = {
+            cookies: { [sessions.cookieName]: browser.sessionToken },
+            headers: {
+              host: "192.168.1.50:3773",
+              origin: "chrome-extension://abcdefghijklmnop",
+              authorization: `${scheme} ${bearer.token}`,
+            },
+          } as never;
+          expect((yield* serverAuth.authenticateHttpRequest(withCookie)).sessionId).toBe(
+            bearer.sessionId,
+          );
         }).pipe(Effect.provide(layerEnvironmentAuth({ mode: "web", host: "192.168.1.50" }))),
     );
 
@@ -969,7 +1016,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
         const host = "192.168.1.50:3773";
         const socketUrl = `http://${host}/ws`;
         const iat = Math.floor((yield* DateTime.now).epochMilliseconds / 1_000);
-        const upgrade = (ticket: string, use: "rpc" | "media", proof?: string) =>
+        const upgrade = (ticket: string, use: "rpc" | "media" | "browser-host", proof?: string) =>
           serverAuth.authenticateWebSocketUpgrade(
             {
               method: "GET",
@@ -1014,11 +1061,41 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
         const mediaOnRpc = yield* Effect.flip(upgrade(Redacted.value(media.ticket), "rpc"));
         expect(mediaOnRpc._tag).toBe("ServerAuthInvalidCredentialError");
 
+        // A browser host's socket carries the user's signed-in browser, so its ticket is bound too.
+        const browserHost = yield* serverAuth.issueWebSocketTicket(session, {
+          use: "browser-host",
+        });
+        const unproven = yield* Effect.flip(
+          upgrade(Redacted.value(browserHost.ticket), "browser-host"),
+        );
+        expect(unproven._tag).toBe("ServerAuthInvalidCredentialError");
+        const mediaOnBrowserHost = yield* Effect.flip(
+          upgrade(Redacted.value(media.ticket), "browser-host"),
+        );
+        expect(mediaOnBrowserHost._tag).toBe("ServerAuthInvalidCredentialError");
+        // Nothing but that ticket opens it: not the session's token, nor a ticket for any route.
+        const tokenOnBrowserHost = yield* Effect.flip(
+          serverAuth.authenticateWebSocketUpgrade(
+            {
+              method: "GET",
+              url: "/ws",
+              cookies: {},
+              headers: { host, authorization: `DPoP ${exchanged.access_token}` },
+            } as never,
+            "browser-host",
+          ),
+        );
+        expect(tokenOnBrowserHost._tag).toBe("ServerAuthMissingCredentialError");
+
         // Clients that predate ticket binding still connect with the unbound ticket they mint.
         const legacy = yield* serverAuth.issueWebSocketTicket(session);
         expect((yield* upgrade(Redacted.value(legacy.ticket), "rpc")).sessionId).toBe(
           session.sessionId,
         );
+        const legacyOnBrowserHost = yield* Effect.flip(
+          upgrade(Redacted.value(legacy.ticket), "browser-host"),
+        );
+        expect(legacyOnBrowserHost._tag).toBe("ServerAuthInvalidCredentialError");
       }).pipe(
         Effect.provide(layerEnvironmentAuth({ desktopBootstrapToken: "desktop-bootstrap-token" })),
       ),

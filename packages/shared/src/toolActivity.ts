@@ -1,13 +1,40 @@
-import type { OrchestrationV2Notification, ToolLifecycleItemType } from "@t3tools/contracts";
+import type {
+  OrchestrationV2Notification,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type {
+  ToolLifecycleItemType,
+  ToolActivityNativeAppReference,
+} from "@t3tools/contracts/providerRuntime";
+import { resolveT3ComputerToolId } from "./t3McpToolPresentation.ts";
+
+const MULTI_COMMAND_NOTIFICATION_JOINER =
+  /"(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?\d+\))?(?: and command "|, command(?: "|(?: (?:finished|failed|was stopped|updated))?(?: \(exit -?\d+\))? and command "))/u;
+
+// The single-command summary written by backgroundWorkNotification, including optional exit code.
+export function commandNotificationLabel(
+  notification: Pick<OrchestrationV2Notification, "source" | "summary">,
+) {
+  if (notification.source.kind !== "command") return undefined;
+  const { commandCount } = notification.source;
+  if (commandCount !== undefined && commandCount !== 1) return undefined;
+  const match =
+    /^(Command "(.+))(" (?:finished|failed|was stopped|updated)(?: \(exit -?\d+\))?)$/u.exec(
+      notification.summary,
+    );
+  if (!match) return undefined;
+  // Notifications stored before commandCount existed only show grouping in the summary.
+  if (commandCount === undefined && MULTI_COMMAND_NOTIFICATION_JOINER.test(match[2]!)) {
+    return undefined;
+  }
+  return { label: match[1]!, command: match[2]!, suffix: match[3]! };
+}
 
 export function truncatedCommandNotificationPrefix(
   notification: Pick<OrchestrationV2Notification, "source" | "summary">,
 ): string | undefined {
-  if (notification.source.kind !== "command") return undefined;
-  // Match the single-command summary written by backgroundWorkNotification.
-  return /^Command "(.+)…" (?:finished|failed|was stopped|updated)(?: \(exit -?\d+\))?$/u.exec(
-    notification.summary,
-  )?.[1];
+  const command = commandNotificationLabel(notification)?.command;
+  return command?.endsWith("…") && command.length > 1 ? command.slice(0, -1) : undefined;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -16,12 +43,41 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+export function commandDescription(input: unknown) {
+  const description = asRecord(input)?.description;
+  return typeof description === "string" && description.trim() ? { description } : {};
+}
+
 function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== "string") {
     return undefined;
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function fileChangeOperation(
+  item: Extract<OrchestrationV2TurnItem, { type: "file_change" }>,
+) {
+  if (!item.changes?.length) return item.operation;
+  if (item.changes.length !== 1) return undefined;
+  const change = item.changes[0]!;
+  switch (change.operation) {
+    case "add":
+    case "added":
+    case "create":
+      return "create";
+    case "modify":
+    case "modified":
+    case "update":
+    case "edit":
+      return change.oldPath && change.oldPath !== change.path ? "move" : "edit";
+    case "delete":
+    case "deleted":
+      return "delete";
+    case "move":
+      return "move";
+  }
 }
 
 export function claudeSkillInvocation(
@@ -52,6 +108,110 @@ export function dynamicToolSurface(toolName: string | null | undefined, input: u
     (/\bsky\s*\./u.test(code) || /["']@oai\/sky["']/u.test(code))
     ? ("computer" as const)
     : undefined;
+}
+
+export interface ComputerToolTarget {
+  readonly name: string;
+  readonly reference: ToolActivityNativeAppReference;
+}
+
+export type ComputerToolCall =
+  | { readonly kind: "status"; readonly app?: undefined }
+  | { readonly kind: "snapshot"; readonly app?: ComputerToolTarget }
+  | {
+      readonly kind: "act";
+      readonly action: "click" | "type" | "key" | "scroll" | "other";
+      readonly key?: string;
+      readonly app?: ComputerToolTarget;
+    }
+  | {
+      readonly kind: "app";
+      readonly action: "list" | "launch" | "focus" | "quit";
+      readonly app?: ComputerToolTarget;
+    }
+  | {
+      readonly kind: "handoff";
+      readonly action: "pause" | "resume" | "status";
+      readonly app?: undefined;
+    };
+
+const KEY_MODIFIER_LABELS: Readonly<Record<string, string>> = {
+  cmd: "⌘",
+  ctrl: "⌃",
+  alt: "⌥",
+  shift: "⇧",
+};
+
+function computerToolTarget(value: unknown): ComputerToolTarget | undefined {
+  const name = asTrimmedString(value);
+  if (!name || name.length > 160 || name.toLowerCase() === "desktop") return undefined;
+  return {
+    name,
+    reference:
+      name.includes(".") && /^[A-Za-z0-9._-]+$/u.test(name)
+        ? { _tag: "app-id", appId: name }
+        : { _tag: "display-name", displayName: name },
+  };
+}
+
+function computerKeyLabel(action: Record<string, unknown>): string | undefined {
+  const key = asTrimmedString(action.key);
+  if (!key || key.length > 32) return undefined;
+  const modifiers = Array.isArray(action.modifiers) ? action.modifiers : [];
+  const glyphs = modifiers.map((modifier) =>
+    typeof modifier === "string" ? (KEY_MODIFIER_LABELS[modifier] ?? "") : "",
+  );
+  return `${glyphs.join("")}${key.length === 1 ? key.toUpperCase() : key}`;
+}
+
+/** What a T3 `computer_*` call did and to which app, read from its input. */
+export function describeComputerToolCall(
+  toolName: string | null | undefined,
+  input: unknown,
+): ComputerToolCall | undefined {
+  const tool = resolveT3ComputerToolId(toolName);
+  if (tool === null) return undefined;
+  const record = asRecord(input);
+  const app = computerToolTarget(record?.app);
+  const withApp = app ? { app } : {};
+  switch (tool) {
+    case "computer_status":
+      return { kind: "status" };
+    case "computer_snapshot":
+      return { kind: "snapshot", ...withApp };
+    case "computer_act": {
+      const actions = (Array.isArray(record?.actions) ? record.actions : [])
+        .map(asRecord)
+        .filter((action) => action !== undefined && action.kind !== "move");
+      const kinds = new Set(actions.map((action) => action?.kind));
+      const only = kinds.size === 1 ? [...kinds][0] : undefined;
+      if (only === "key") {
+        const keys = actions.map((action) => computerKeyLabel(action!));
+        const key = keys.length === 1 ? keys[0] : undefined;
+        return key
+          ? { kind: "act", action: "key", key, ...withApp }
+          : { kind: "act", action: "other", ...withApp };
+      }
+      const action = only === "click" || only === "type" || only === "scroll" ? only : "other";
+      return { kind: "act", action, ...withApp };
+    }
+    case "computer_app": {
+      const action = record?.action;
+      return action === "launch" || action === "focus" || action === "quit"
+        ? { kind: "app", action, ...withApp }
+        : { kind: "app", action: "list" };
+    }
+    case "computer_handoff":
+      return {
+        kind: "handoff",
+        action:
+          record?.action === "pause"
+            ? "pause"
+            : record?.action === "request_resume"
+              ? "resume"
+              : "status",
+      };
+  }
 }
 
 export type DynamicToolTitle =
@@ -413,8 +573,9 @@ export function formatSearchToolLabel(
   data: Record<string, unknown> | undefined,
 ): string | undefined {
   const { query, glob, target } = searchToolLabelParts(data);
-  if (query && target) {
-    return `Searched ${query} in ${target}`;
+  const scope = target ?? glob;
+  if (query && scope) {
+    return `Searched ${query} in ${scope}`;
   }
   if (glob && target) {
     return `Searched files ${glob} in ${target}`;

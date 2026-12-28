@@ -1,6 +1,6 @@
-import type { ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 
 /**
  * A manager thread runs work across its profile's projects, so the thread

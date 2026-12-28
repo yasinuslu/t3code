@@ -1,17 +1,15 @@
-import {
-  type ElementManifest,
-  MessageId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2Run,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 
 import { componentRepairCommand } from "./ComponentRepairReactor.ts";
+import { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ElementManifest } from "@t3tools/contracts/elements";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const THREAD_ID = ThreadId.make("repair-thread");
 const RUN_ID = RunId.make("run-1");

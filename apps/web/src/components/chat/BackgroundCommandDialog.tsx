@@ -1,3 +1,4 @@
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import {
   backgroundCommandStatusLabel,
   type BackgroundCommand,
@@ -6,7 +7,6 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { TERMINAL_PALETTES, terminalOutputSpans } from "@t3tools/shared/terminalOutput";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -37,6 +37,7 @@ import {
 import { toastManager } from "../ui/toast";
 import { useBackgroundCommands } from "./BackgroundCommandsPanel";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 
 const FOLLOW_SLACK_PX = 24;
 
@@ -163,7 +164,10 @@ function BackgroundCommandDetails(props: {
               {" · "}
               <span
                 ref={tickTextContent(
-                  (nowMs) => formatDuration(Math.max(1_000, nowMs - startedAtMs)),
+                  (nowMs) =>
+                    formatDuration(
+                      Math.max(1_000, toServerClock(target.environmentId, nowMs) - startedAtMs),
+                    ),
                   true,
                 )}
                 className="tabular-nums"

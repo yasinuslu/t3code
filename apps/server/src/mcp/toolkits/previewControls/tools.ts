@@ -1,13 +1,11 @@
-import {
-  clampedPositiveInt,
-  NonNegativeInt,
-  OrchestratorMcpFailure,
-  PreviewAutomationError,
-  PreviewListResult,
-  PreviewTabId,
-} from "@t3tools/contracts";
+import { NonNegativeInt } from "@t3tools/contracts/baseSchemas";
+import { clampedPositiveInt, OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { PreviewListResult, PreviewTabId } from "@t3tools/contracts/preview";
+import { PreviewAutomationError } from "@t3tools/contracts/previewAutomation";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as PreviewManager from "../../../preview/Manager.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
@@ -26,7 +24,7 @@ const shared = {
 const PreviewListTool = Tool.make("t3_preview_list", {
   ...shared,
   description:
-    "List this thread's preview tabs. Only `runtime:'server'` entries can be automated here. Others are in the user's local desktop app. Never pass a non-server `tabId` to a `preview_*` tool. Tell the user that tab is on their local desktop and this environment cannot reach it.",
+    "List thread tabs. Use preview_* only on runtime:'server'. Tell the user other tabs are local to their desktop and unreachable here.",
   parameters: Schema.Struct({
     cursor: Schema.optional(NonNegativeInt),
     limit: Schema.optional(clampedPositiveInt(50)),
@@ -41,8 +39,7 @@ const PreviewListTool = Tool.make("t3_preview_list", {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 const PreviewCloseTool = Tool.make("t3_preview_close", {
   ...shared,
-  description:
-    "Close one preview tab this thread owns. Use it on a tab you opened for your own check when you finish.",
+  description: "Close a tab this thread owns when done.",
   parameters: Schema.Struct({ tabId: PreviewTabId }),
   success: Schema.Struct({}),
 })

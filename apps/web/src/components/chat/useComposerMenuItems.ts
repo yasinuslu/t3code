@@ -1,4 +1,5 @@
-import { useGT, useMessages } from "gt-react";
+import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   legacyThreadPullRequestKey,
   threadPullRequestKeyOf,
@@ -8,24 +9,24 @@ import {
   matchComposerProjectItems,
   matchComposerThreadItems,
 } from "@t3tools/client-runtime/composerThreadItems";
+import {
+  composerSearchQuery,
+  settleComposerSearch,
+} from "@t3tools/client-runtime/composer-editor/trigger-continuation";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
-import type {
-  EnvironmentId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  PullRequestListInput,
-  ServerProvider,
-  ThreadId,
-  ThreadPullRequestLink,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { PullRequestListInput } from "@t3tools/contracts/pullRequest";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import {
   composerPullRequestsFromLinks,
   filterComposerPullRequestMatches,
   withLinkedComposerPullRequestsFirst,
 } from "@t3tools/shared/composerPullRequestMatches";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import { matchesPullRequestQuery } from "@t3tools/shared/pullRequestComposerTrigger";
 
 import type { ComposerTrigger } from "../../composer-logic";
 import type { DraftId } from "../../composerDraftStore";
@@ -36,7 +37,8 @@ import {
   getProviderSlashCommandsForSlashMenu,
 } from "@t3tools/client-runtime/providerSkills";
 import { searchProviderSkills } from "../../providerSkillSearch";
-import { useProjects, useVisibleThreadShells } from "~/state/entities";
+import { useProjects, useServerConfigs, useVisibleThreadShells } from "~/state/entities";
+import { useComputerSnapshot, useComputerSnapshots } from "~/state/computer";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "~/state/environments";
 import { offersLinkedEnvironmentsAtom } from "~/state/peerLinks";
 import {
@@ -46,10 +48,7 @@ import {
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
-import {
-  matchesPullRequestQuery,
-  rankPullRequestMatches,
-} from "../pullRequest/pullRequestList.logic";
+import { rankPullRequestMatches } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import { matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./providerIconUtils";
@@ -58,9 +57,24 @@ import {
   searchSlashCommandItems,
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
+import { threadOpens } from "~/state/threadOpens";
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
+// React Compiler will not cache `items` around inline gt`` calls, which re-rendered every row per keypress.
+const MODEL_COMMAND_DESCRIPTION = msg("Switch response model for this thread");
+const SECRET_COMMAND_DESCRIPTION = msg("Add a key or password, kept out of chat");
+const SIDE_COMMAND_DESCRIPTION = msg("Ask a side question in a new side chat");
+const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
+const FORK_COMMAND_DESCRIPTION = msg("Fork from the last response");
+const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
+const COMPOSER_APP_RESULT_LIMIT = 8;
+const COMPOSER_APP_BROWSE_LIMIT = 16;
+const COMPOSER_APP_IDLE_LIMIT = 4;
+const COMPOSER_APP_PREFIX_RE = /^apps?(?::|\s|$)(.*)$/i;
+const KNOWN_BROWSER_APP_RE =
+  /\b(?:google\s*chrome|chromium|arc|brave|microsoft\s*edge|vivaldi|opera|dia|firefox|zen\s*browser|safari)\b/i;
+const WRAPPED_COMMAND_DESCRIPTION = msg("Open your T3 Code Wrapped 2026");
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
@@ -77,6 +91,8 @@ export function useComposerMenuItems({
   sideChatAvailable,
   sideChatDisabledReason,
   freshSessionAvailable,
+  forkAvailable,
+  secretAvailable,
   compactSlashCommandAvailable,
   slashCommandAtPromptStart,
   selectedProvider,
@@ -98,6 +114,8 @@ export function useComposerMenuItems({
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
   readonly freshSessionAvailable: boolean;
+  readonly forkAvailable: boolean;
+  readonly secretAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
   readonly slashCommandAtPromptStart: boolean;
   readonly selectedProvider: ProviderDriverKind;
@@ -116,7 +134,8 @@ export function useComposerMenuItems({
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
   const composerTriggerKind = composerTrigger?.kind ?? null;
-  const pathTriggerQuery = composerTrigger?.kind === "path" ? composerTrigger.query : "";
+  const pathTriggerQuery =
+    composerTrigger?.kind === "path" ? composerSearchQuery(composerTrigger) : "";
   const pullRequestTriggerQuery =
     composerTrigger?.kind === "pull-request" ? composerTrigger.query : "";
   const pullRequestTextQuery =
@@ -131,9 +150,26 @@ export function useComposerMenuItems({
   const isPathTrigger = composerTriggerKind === "path";
   const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
   const projects = useProjects();
+  const serverConfigs = useServerConfigs();
+  const computerEnabled = serverConfigs.get(environmentId)?.settings.enableCua === true;
+  // Read apps synchronously from the warm computer snapshot so the `@` menu never shifts in two steps.
+  const computerSnapshot = useComputerSnapshot(computerEnabled ? environmentId : null);
+  // A linked machine's apps are listed only where its agent tools may drive them from here.
+  const linkedComputerSnapshots = useComputerSnapshots(
+    isPathTrigger
+      ? Array.from(linkedEnvironments.keys()).filter((linkedId) => {
+          const settings = serverConfigs.get(linkedId)?.settings;
+          return (
+            linkedId !== environmentId &&
+            settings?.enableCua === true &&
+            settings.allowRemoteComputerControl === true
+          );
+        })
+      : [],
+  );
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
-  useThreadSearch(
+  const { isPending: isThreadSearchPending } = useThreadSearch(
     isPathTrigger ? [environmentId, ...linkedEnvironments.keys()] : [],
     pathTriggerQuery,
     { titlesOnly: true },
@@ -142,10 +178,6 @@ export function useComposerMenuItems({
   const environmentIdentities = useEnvironmentIdentities();
   const environmentMachines = useEnvironmentMachines();
   const offersMachines = useAtomValue(offersLinkedEnvironmentsAtom(environmentId));
-  const mentionableEnvironments = environmentIdentities.map((identity) => ({
-    ...identity,
-    machine: environmentMachines.get(identity.environmentId) ?? ("server" as const),
-  }));
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
@@ -213,18 +245,106 @@ export function useComposerMenuItems({
       ? []
       : composerPullRequestsFromLinks(threadPullRequests ?? [], pullRequestProjectId);
 
-  const items = ((): ComposerCommandItem[] => {
+  const mentionableEnvironments = environmentIdentities.map((identity) => ({
+    ...identity,
+    machine: environmentMachines.get(identity.environmentId) ?? ("server" as const),
+  }));
+
+  const results = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
+      const rawAppQuery = composerTrigger.query.trim();
+      const appPrefixMatch = COMPOSER_APP_PREFIX_RE.exec(rawAppQuery);
+      const isAppBrowseMode = appPrefixMatch !== null;
+      const appQuery = (appPrefixMatch ? appPrefixMatch[1]! : rawAppQuery).trim().toLowerCase();
+      const allApps = [
+        ...(computerEnabled ? (computerSnapshot?.apps ?? []) : []).map((app) => ({
+          app,
+          environmentId,
+          machine: null,
+        })),
+        ...linkedComputerSnapshots.flatMap(([linkedId, snapshot]) =>
+          snapshot?.enabled === true
+            ? snapshot.apps.map((app) => ({
+                app,
+                environmentId: linkedId,
+                machine: linkedEnvironments.get(linkedId) ?? null,
+              }))
+            : [],
+        ),
+      ];
+      const rankedApps = allApps
+        .filter(({ app }) => {
+          if (appQuery.length === 0) return true;
+          return (
+            app.name.toLowerCase().includes(appQuery) ||
+            (app.bundleId?.toLowerCase().includes(appQuery) ?? false)
+          );
+        })
+        .toSorted((left, right) => {
+          const a = left.app;
+          const b = right.app;
+          const aName = a.name.toLowerCase();
+          const bName = b.name.toLowerCase();
+          if (appQuery.length > 0) {
+            const aExact = aName === appQuery ? 2 : aName.startsWith(appQuery) ? 1 : 0;
+            const bExact = bName === appQuery ? 2 : bName.startsWith(appQuery) ? 1 : 0;
+            if (aExact !== bExact) return bExact - aExact;
+          }
+          const aHere = left.environmentId === environmentId;
+          if (aHere !== (right.environmentId === environmentId)) return aHere ? -1 : 1;
+          const aOpen = (a.windowCount ?? 0) > 0 ? 2 : a.running ? 1 : 0;
+          const bOpen = (b.windowCount ?? 0) > 0 ? 2 : b.running ? 1 : 0;
+          if (aOpen !== bOpen) return bOpen - aOpen;
+          return a.name.localeCompare(b.name);
+        });
+      const appLimit = isAppBrowseMode
+        ? COMPOSER_APP_BROWSE_LIMIT
+        : appQuery.length === 0
+          ? COMPOSER_APP_IDLE_LIMIT
+          : COMPOSER_APP_RESULT_LIMIT;
+      const matchedAppItems = rankedApps
+        .slice(0, appLimit)
+        .map(({ app, environmentId: appEnvironmentId, machine }) => {
+          const isBrowser = KNOWN_BROWSER_APP_RE.test(app.name);
+          const appKey = app.bundleId ?? app.launchPath ?? app.name;
+          return {
+            id:
+              appEnvironmentId === environmentId
+                ? `app:${appKey}`
+                : `app:${appEnvironmentId}:${appKey}`,
+            type: "app" as const,
+            application: app,
+            environmentId: appEnvironmentId,
+            isBrowser,
+            label: app.name,
+            description:
+              machine === null
+                ? app.running
+                  ? gt`Running desktop app`
+                  : gt`Desktop app`
+                : app.running
+                  ? gt`Running desktop app on ${{ machine }}`
+                  : gt`Desktop app on ${{ machine }}`,
+          };
+        });
+      if (isAppBrowseMode && matchedAppItems.length > 0) {
+        return matchedAppItems;
+      }
+      const hasStrongAppMatch =
+        appQuery.length > 0 &&
+        rankedApps.some(({ app }) => app.name.toLowerCase().startsWith(appQuery));
       return [
+        ...(hasStrongAppMatch ? matchedAppItems : []),
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,
             environmentId,
             linkedEnvironments,
             excludeThreadId: activeThreadId,
-            query: composerTrigger.query,
+            query: pathTriggerQuery,
             now,
+            threadOpens,
           },
           messages,
         ),
@@ -235,29 +355,30 @@ export function useComposerMenuItems({
                 environments: mentionableEnvironments,
                 linkedEnvironments,
                 environmentId,
-                query: composerTrigger.query,
+                query: pathTriggerQuery,
               },
               messages,
             )
           : []),
+        ...(!hasStrongAppMatch ? matchedAppItems : []),
         ...matchComposerModelItems({
           instanceEntries: modelMentions.instanceEntries,
           modelOptionsByInstance: modelMentions.modelOptionsByInstance,
-          query: composerTrigger.query,
+          query: pathTriggerQuery,
         }),
         ...matchComposerProjectItems({
           projects,
           environmentId,
-          query: composerTrigger.query,
+          query: pathTriggerQuery,
         }).map((item) => ({
           ...item,
           pathKind: "directory" as const,
-          searchTarget: { environmentId, cwd: gitCwd, query: composerTrigger.query.trim() },
+          searchTarget: { environmentId, cwd: gitCwd, query: pathTriggerQuery.trim() },
         })),
         ...workspaceEntries.entries.map((entry) => ({
           id: `path:${entry.kind}:${entry.path}`,
           type: "path" as const,
-          path: entry.path,
+          path: projectPanelPath(entry.path),
           pathKind: entry.kind,
           searchTarget: workspaceEntries.searchedTarget,
           label: basenameOfPath(entry.path).normalize("NFC"),
@@ -274,8 +395,26 @@ export function useComposerMenuItems({
           type: "slash-command",
           command: "model",
           label: "/model",
-          description: gt`Switch response model for this thread`,
+          description: messages(MODEL_COMMAND_DESCRIPTION),
         },
+        {
+          id: "slash:wrapped",
+          type: "slash-command",
+          command: "wrapped",
+          label: "/wrapped",
+          description: messages(WRAPPED_COMMAND_DESCRIPTION),
+        },
+        ...(secretAvailable
+          ? ([
+              {
+                id: "slash:secret",
+                type: "slash-command",
+                command: "secret",
+                label: "/secret",
+                description: messages(SECRET_COMMAND_DESCRIPTION),
+              },
+            ] as const)
+          : []),
         ...(sideChatAvailable
           ? ([
               {
@@ -283,14 +422,25 @@ export function useComposerMenuItems({
                 type: "slash-command",
                 command: "side",
                 label: "/side",
-                description: sideChatDisabledReason ?? gt`Ask a side question in a new side chat`,
+                description: sideChatDisabledReason ?? messages(SIDE_COMMAND_DESCRIPTION),
               },
               {
                 id: "slash:btw",
                 type: "slash-command",
                 command: "btw",
                 label: "/btw",
-                description: sideChatDisabledReason ?? gt`Same as /side`,
+                description: sideChatDisabledReason ?? messages(BTW_COMMAND_DESCRIPTION),
+              },
+            ] as const)
+          : []),
+        ...(forkAvailable
+          ? ([
+              {
+                id: "slash:fork",
+                type: "slash-command",
+                command: "fork",
+                label: "/fork",
+                description: messages(FORK_COMMAND_DESCRIPTION),
               },
             ] as const)
           : []),
@@ -301,7 +451,7 @@ export function useComposerMenuItems({
                 type: "slash-command",
                 command: "clear",
                 label: "/clear",
-                description: gt`Start a fresh session; earlier messages stay visible`,
+                description: messages(CLEAR_COMMAND_DESCRIPTION),
               },
             ] as const)
           : []),
@@ -339,6 +489,7 @@ export function useComposerMenuItems({
       const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
         (item) =>
           (item.command.name !== "compact" || compactSlashCommandAvailable) &&
+          item.command.name !== "fork" &&
           (item.command.name !== "clear" || !freshSessionAvailable),
       );
       const slashCommandItems = slashCommandItemsForPromptPosition(
@@ -431,6 +582,11 @@ export function useComposerMenuItems({
     }
     return [];
   })();
+  const { items, trigger: settledTrigger } = settleComposerSearch({
+    trigger: composerTrigger,
+    results,
+    isPending: workspaceEntries.isPending || isThreadSearchPending,
+  });
   const isLoading =
     (composerTriggerKind === "path" && workspaceEntries.isPending) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
@@ -465,5 +621,5 @@ export function useComposerMenuItems({
       : gt`No matching command.`;
   })();
 
-  return { items, isLoading, emptyState };
+  return { items, settledTrigger, isLoading, emptyState };
 }

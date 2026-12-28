@@ -1,4 +1,3 @@
-import type { PreviewSessionSnapshot, ThreadPreviewLink } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -6,6 +5,8 @@ import {
   latestPreviewLink,
   previewLinkStatePresentation,
 } from "./threadPreviewLinkChip.logic";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import type { ThreadPreviewLink } from "@t3tools/contracts/threadPreviewLink";
 
 const link = (url: string, linkedAt: string): ThreadPreviewLink =>
   ({ url, source: "agent", linkedAt }) as ThreadPreviewLink;

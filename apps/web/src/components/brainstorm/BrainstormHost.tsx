@@ -6,7 +6,6 @@
  * shell.
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useRef } from "react";
 
 import { useActiveSpaceProfile, useBrainstormStore } from "../../brainstormStore";
@@ -23,6 +22,7 @@ import {
   managerSlot,
   resolveManagerHostIds,
 } from "./brainstorm.logic";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 const SYNC_DELAY_MS = 300;
 

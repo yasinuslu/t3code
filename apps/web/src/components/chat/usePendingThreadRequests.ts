@@ -1,18 +1,21 @@
-import { msg } from "gt-react";
+import { useMessages, msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
   type EnvironmentId,
-  type ProviderApprovalDecision,
-  type RuntimeRequestId,
-  type ScopedThreadRef,
+  RuntimeRequestId,
   type ThreadId,
-  type UserInputAttachments,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type {
+  ProviderApprovalDecision,
+  UserInputAttachments,
+} from "@t3tools/contracts/providerPolicy";
 import {
-  derivePendingThreadRequests,
+  type PendingThreadRequests,
+  questionAnswerModel,
   seedUserInputDraftAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -62,6 +65,7 @@ import {
   derivePendingApprovals,
   derivePendingUserInputs,
   type PendingUserInput,
+  type PendingApproval,
 } from "../../session-logic";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -71,11 +75,30 @@ import { toastManager } from "../ui/toast";
 
 import type { ChatComposerHandle } from "./ChatComposer";
 import { returnPreparingComposerImagesFromThread } from "./preparingComposerImages";
+import { notifyIfDraftWorkPending } from "./pendingDraftWork";
+import {
+  computerEnvironment,
+  useComputerThreadSummary,
+  useLinkedComputerApprovals,
+} from "../../state/computer";
+import {
+  isOwnThreadApproval,
+  type ThreadComputerApproval,
+} from "@t3tools/client-runtime/state/computer";
+import type { ComputerApprovalDecision } from "@t3tools/contracts/computer";
 
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 const NO_PENDING_REQUESTS = { approvals: [], userInputs: [] } as const;
 const NO_PENDING_APPROVALS: ReturnType<typeof derivePendingApprovals> = [];
 const NO_PENDING_USER_INPUTS: ReturnType<typeof derivePendingUserInputs> = [];
+const COMPUTER_APPROVAL_PREFIX = "computer-approval:";
+
+const computerApprovalDecision = (decision: ProviderApprovalDecision): ComputerApprovalDecision =>
+  decision === "accept"
+    ? "allow-thread"
+    : decision === "acceptForSession"
+      ? "allow-always"
+      : "deny";
 
 interface PendingUserInputDraftScope {
   readonly environmentId: EnvironmentId;
@@ -280,7 +303,9 @@ function makePendingCustomAnswerSetter(input: {
 export function usePendingThreadRequests(input: {
   readonly environmentId: EnvironmentId;
   readonly activeThreadId: ThreadId | null;
-  readonly serverProjection: ThreadStructure | null;
+  readonly serverProjection: Pick<ThreadStructure, "thread"> | null;
+  /** The thread's pending requests, read apart from `serverProjection` so tool calls leave it be. */
+  readonly pendingRequests: PendingThreadRequests | null;
   readonly supportsQuestionAttachments: boolean;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
   readonly setComposerDraftPrompt: (target: ScopedThreadRef | DraftId, prompt: string) => void;
@@ -288,10 +313,12 @@ export function usePendingThreadRequests(input: {
   readonly composerRef: RefObject<ChatComposerHandle | null>;
   readonly setThreadError: (threadId: ThreadId, error: string | null) => void;
 }) {
+  const m = useMessages();
   const {
     environmentId,
     activeThreadId,
     serverProjection,
+    pendingRequests: threadPendingRequests,
     supportsQuestionAttachments,
     composerDraftTarget,
     setComposerDraftPrompt,
@@ -299,7 +326,11 @@ export function usePendingThreadRequests(input: {
     composerRef,
     setThreadError,
   } = input;
+  const gt = useGT();
   const respondToThreadApproval = useOrchestrationCommand(threadEnvironment.respondToApproval, {
+    reportFailure: false,
+  });
+  const resolveComputerApproval = useAtomCommand(computerEnvironment.resolveApproval, {
     reportFailure: false,
   });
   const respondToThreadUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput, {
@@ -308,6 +339,8 @@ export function usePendingThreadRequests(input: {
   const dismissThreadUserInput = useAtomCommand(threadEnvironment.dismissUserInput, {
     reportFailure: false,
   });
+  const computerSummary = useComputerThreadSummary(environmentId);
+  const linkedComputerApprovals = useLinkedComputerApprovals(environmentId, activeThreadId);
   const userInputResponsesInFlight = useRef(new Set<string>());
   // In the order the text went into the thread draft, which is how a copy is found again.
   const displacedAnswers = useRef<
@@ -330,15 +363,68 @@ export function usePendingThreadRequests(input: {
   const setPendingUserInputAnswersByRequestId = usePendingUserInputAnswers.setState;
   const setPendingUserInputQuestionIndexByRequestId = usePendingUserInputQuestionIndex.setState;
   const pendingRequests =
-    serverProjection !== null && serverProjection.thread.id === activeThreadId
-      ? derivePendingThreadRequests(serverProjection)
+    serverProjection !== null &&
+    serverProjection.thread.id === activeThreadId &&
+    threadPendingRequests !== null
+      ? threadPendingRequests
       : NO_PENDING_REQUESTS;
+  const computerApprovalsForThread = [
+    ...(activeThreadId !== null && computerSummary.enabled
+      ? computerSummary.pendingApprovals
+          .filter((approval) => isOwnThreadApproval(approval, activeThreadId))
+          .map((approval) => ({ environmentId, approval }))
+      : []),
+    ...linkedComputerApprovals,
+  ];
+  const computerApprovalsById = new Map<RuntimeRequestId, ThreadComputerApproval>();
   // The projection changes on every streamed event, so shared empties keep the
   // composer and approval panel from re-rendering while nothing is pending.
-  const pendingApprovals =
-    pendingRequests.approvals.length === 0
-      ? NO_PENDING_APPROVALS
-      : derivePendingApprovals(pendingRequests.approvals);
+  let pendingApprovals: PendingApproval[] = NO_PENDING_APPROVALS;
+  if (pendingRequests.approvals.length > 0 || computerApprovalsForThread.length > 0) {
+    const computerApprovalOptions = [
+      {
+        decision: "decline" as const,
+        label: gt({ context: "verb, response to an approval request" })`Deny`,
+      },
+      {
+        decision: "accept" as const,
+        label: gt({ context: "verb, response to an approval request" })`Allow`,
+      },
+      {
+        decision: "acceptForSession" as const,
+        label: gt`Always allow`,
+      },
+    ];
+    const computerResumeOptions = [
+      {
+        decision: "decline" as const,
+        label: gt`Keep paused`,
+      },
+      {
+        decision: "accept" as const,
+        label: gt`Resume`,
+      },
+    ];
+    const computerRows = computerApprovalsForThread.map((request) => {
+      const { approval } = request;
+      const requestId = RuntimeRequestId.make(`${COMPUTER_APPROVAL_PREFIX}${approval.approvalId}`);
+      computerApprovalsById.set(requestId, request);
+      const isResume = approval.kind === "resume";
+      return {
+        requestId,
+        requestKind: "mcp-elicitation" as const,
+        createdAt: approval.createdAt,
+        detail: isResume
+          ? gt`Resume Computer Use?`
+          : gt`Allow control of ${{ app: approval.appName }}?`,
+        reason: approval.actionSummary,
+        appName: approval.appName,
+        responseCapability: "live" as const,
+        options: isResume ? computerResumeOptions : computerApprovalOptions,
+      };
+    });
+    pendingApprovals = [...derivePendingApprovals(pendingRequests.approvals), ...computerRows];
+  }
   const pendingUserInputs =
     pendingRequests.userInputs.length === 0
       ? NO_PENDING_USER_INPUTS
@@ -366,13 +452,39 @@ export function usePendingThreadRequests(input: {
     decision: ProviderApprovalDecision,
     feedback?: string,
   ) => {
-    if (!activeThreadId || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
-      return;
+    if (!activeThreadId) return;
     if (
       pendingApprovals.find((approval) => approval.requestId === requestId)?.responseCapability !==
       "live"
     )
       return;
+
+    const computerRequest = computerApprovalsById.get(requestId);
+    if (computerRequest !== undefined) {
+      if (!readEnvironmentScope(computerRequest.environmentId, AuthOrchestrationOperateScope))
+        return;
+      setRespondingRequestIds((existing) =>
+        existing.includes(requestId) ? existing : [...existing, requestId],
+      );
+      const result = await resolveComputerApproval({
+        environmentId: computerRequest.environmentId,
+        input: {
+          approvalId: computerRequest.approval.approvalId,
+          decision: computerApprovalDecision(decision),
+        },
+      });
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        setThreadError(
+          activeThreadId,
+          thrownErrorMessage(error, m) ?? m(msg("Failed to submit approval decision.")),
+        );
+      }
+      setRespondingRequestIds((existing) => existing.filter((id) => id !== requestId));
+      return result;
+    }
+
+    if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
 
     setRespondingRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],
@@ -418,6 +530,12 @@ export function usePendingThreadRequests(input: {
       const attachmentsByQuestionId = new Map<string, UserInputAttachments[string]>();
       const providerAnswers = { ...answers };
       const threadDraft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+      const pick =
+        typeof composerDraftTarget !== "string" &&
+        threadDraft?.modelSelectionExplicit &&
+        threadDraft.activeProvider
+          ? threadDraft.modelSelectionByProvider[threadDraft.activeProvider]
+          : undefined;
       const questionDrafts = pendingInput.questions.map((question) => {
         const target = questionAttachmentDraftId(
           environmentId,
@@ -483,12 +601,14 @@ export function usePendingThreadRequests(input: {
         );
         return;
       }
+      if (questionDrafts.some(({ target }) => notifyIfDraftWorkPending(target, m))) return;
       const result = await respondToThreadUserInput({
         environmentId,
         input: {
           threadId: activeThreadId,
           requestId,
           answers: providerAnswers,
+          ...questionAnswerModel(pendingInput, serverProjection?.thread.modelSelection, pick),
           ...(attachmentsByQuestionId.size > 0
             ? { attachmentsByQuestionId: Object.fromEntries(attachmentsByQuestionId) }
             : {}),
@@ -691,6 +811,21 @@ export function usePendingThreadRequests(input: {
     const { activePendingProgress, activePendingResolvedAnswers } =
       readPendingUserInputDraft(draftScope);
     if (!activePendingProgress) return;
+    if (
+      activeThreadId &&
+      activePendingProgress.activeQuestion &&
+      notifyIfDraftWorkPending(
+        questionAttachmentDraftId(
+          environmentId,
+          activeThreadId,
+          activePendingUserInput.requestId,
+          activePendingProgress.activeQuestion.id,
+        ),
+        m,
+      )
+    ) {
+      return;
+    }
     if (activePendingProgress.isLastQuestion) {
       if (
         activeThreadId &&

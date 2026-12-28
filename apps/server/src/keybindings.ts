@@ -6,10 +6,12 @@ import {
   MAX_KEYBINDINGS_COUNT,
   ResolvedKeybindingRule,
   ResolvedKeybindingsConfig,
+} from "@t3tools/contracts/keybindings";
+import {
   type ServerRemoveKeybindingInput,
   type ServerUpsertKeybindingInput,
   ServerConfigIssue,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import * as Array from "effect/Array";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -106,30 +108,56 @@ function defaultKeybinding(command: KeybindingRule["command"], key: string): Key
 
 const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
-  readonly alongside: KeybindingRule;
-  readonly rule: KeybindingRule;
-  readonly replaceAlongsideWith?: KeybindingRule;
+  readonly match: KeybindingRule;
+  /** Skips commands with any saved rule besides `match`, since the user changed those. */
+  readonly onlyStock?: true;
+  readonly add?: KeybindingRule;
+  readonly replaceWith?: KeybindingRule;
 }> = [
   {
+    id: "thread.next:ctrl+tab",
+    match: { key: "ctrl+tab", command: "thread.recent.next", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.next", "ctrl+tab"),
+  },
+  {
+    id: "thread.previous:ctrl+shift+tab",
+    match: { key: "ctrl+shift+tab", command: "thread.recent.previous", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
+  },
+  // Stable releases before 0.1.17 never had the thread.recent.* defaults above, and 0.1.17 recorded
+  // those IDs without adding Ctrl+Tab, so these need their own.
+  {
+    id: "thread.next:add-ctrl+tab",
+    match: defaultKeybinding("thread.next", "mod+shift+]"),
+    onlyStock: true,
+    add: defaultKeybinding("thread.next", "ctrl+tab"),
+  },
+  {
+    id: "thread.previous:add-ctrl+shift+tab",
+    match: defaultKeybinding("thread.previous", "mod+shift+["),
+    onlyStock: true,
+    add: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
+  },
+  {
     id: "composer.sendBackground:mod+enter",
-    alongside: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
-    rule: defaultKeybinding("composer.sendBackground", "mod+enter"),
+    match: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
+    add: defaultKeybinding("composer.sendBackground", "mod+enter"),
   },
   {
     id: "thread.steerQueuedMessage:ctrl+enter",
-    alongside: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
-    rule: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
+    match: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
+    add: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
   },
   {
     id: "manager.toggle:ctrl+e",
-    alongside: { key: "ctrl+alt+space", command: "manager.toggle" },
-    rule: { key: "ctrl+e", command: "manager.toggle", when: "!terminalFocus" },
+    match: { key: "ctrl+alt+space", command: "manager.toggle" },
+    add: { key: "ctrl+e", command: "manager.toggle", when: "!terminalFocus" },
   },
   // Grow's modifier is Control on a Mac, and the profile keys follow it.
   {
     id: "profile.next:mac-ctrl+v",
-    alongside: { key: "alt+v", command: "profile.next", when: "!terminalFocus" },
-    rule: {
+    match: { key: "alt+v", command: "profile.next", when: "!terminalFocus" },
+    add: {
       key: "ctrl+v",
       command: "profile.next",
       when: "!terminalFocus && !editableFocus && isMac",
@@ -137,8 +165,8 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   },
   {
     id: "profile.previous:mac-ctrl+shift+v",
-    alongside: { key: "alt+shift+v", command: "profile.previous", when: "!terminalFocus" },
-    rule: {
+    match: { key: "alt+shift+v", command: "profile.previous", when: "!terminalFocus" },
+    add: {
       key: "ctrl+shift+v",
       command: "profile.previous",
       when: "!terminalFocus && !editableFocus && isMac",
@@ -147,8 +175,8 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   // On a Mac the sidebar moved off Ctrl+S, which is Grow's "next thread" there.
   {
     id: "pane.sidebar:mac-ctrl+b",
-    alongside: { key: "ctrl+s", command: "pane.sidebar", when: "!isMac" },
-    rule: {
+    match: { key: "ctrl+s", command: "pane.sidebar", when: "!isMac" },
+    add: {
       key: "ctrl+b",
       command: "pane.sidebar",
       when: "isMac && !terminalFocus && !editableFocus",
@@ -156,33 +184,33 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   },
   {
     id: "theme.select:ctrl+alt+y",
-    alongside: { key: "mod+alt+a", command: "theme.select", when: "!terminalFocus && isMac" },
-    rule: { key: "ctrl+alt+y", command: "theme.select", when: "!terminalFocus && !isMac" },
+    match: { key: "mod+alt+a", command: "theme.select", when: "!terminalFocus && isMac" },
+    add: { key: "ctrl+alt+y", command: "theme.select", when: "!terminalFocus && !isMac" },
   },
   // The shortcut sheet also takes Shift, for Ctrl+? and layouts that type / with Shift.
   {
     id: "shortcuts.toggle:mod+shift+/",
-    alongside: { key: "mod+/", command: "shortcuts.toggle" },
-    rule: { key: "mod+shift+/", command: "shortcuts.toggle" },
+    match: { key: "mod+/", command: "shortcuts.toggle" },
+    add: { key: "mod+shift+/", command: "shortcuts.toggle" },
   },
   {
     id: "shortcuts.toggle:mod+shift+?",
-    alongside: { key: "mod+/", command: "shortcuts.toggle" },
-    rule: { key: "mod+shift+?", command: "shortcuts.toggle" },
+    match: { key: "mod+/", command: "shortcuts.toggle" },
+    add: { key: "mod+shift+?", command: "shortcuts.toggle" },
   },
   // Saved configs keep the old Cmd+Shift+3/4 defaults, which macOS takes for screenshots; they
   // would also outrank the new Mac rule as the shortcut the Usage page shows.
   {
     id: "usage.period.month:mod+alt+3",
-    alongside: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.month", "mod+alt+3"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
+    match: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.month", "mod+alt+3"),
+    replaceWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
   },
   {
     id: "usage.period.quarter:mod+alt+4",
-    alongside: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
+    match: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
+    replaceWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
 ];
 
@@ -533,7 +561,7 @@ const make = Effect.gen(function* () {
         decodedRule._tag === "Success" &&
         decodeResolvedKeybindingFromConfigExit(decodedRule.value)._tag === "Success"
       ) {
-        return [{ value: decodedRule.value, rule: decodedRule.value }];
+        return [{ value: entry, rule: decodedRule.value }];
       }
       return [{ value: rawEntry, rule: null }];
     });
@@ -545,11 +573,13 @@ const make = Effect.gen(function* () {
       readonly issues: readonly ServerConfigIssue[];
       /** Retired commands read as their replacements; the file still has the old names. */
       readonly renames: ReadonlyArray<{ readonly from: string; readonly to: string }>;
+      /** Raw entries (retired commands renamed) in step with `keybindings`, written back so extra fields survive. */
+      readonly entries: ReadonlyArray<unknown>;
     },
     KeybindingsConfigError
   > {
     if (!(yield* readConfigExists)) {
-      return { keybindings: [], issues: [], renames: [] };
+      return { keybindings: [], issues: [], renames: [], entries: [] };
     }
 
     const rawConfig = yield* readRawConfig;
@@ -560,12 +590,14 @@ const make = Effect.gen(function* () {
         keybindings: [],
         issues: [malformedConfigIssue(detail)],
         renames: [],
+        entries: [],
       };
     }
 
     const keybindings: KeybindingRule[] = [];
     const issues: ServerConfigIssue[] = [];
     const renames: Array<{ readonly from: string; readonly to: string }> = [];
+    const entries: unknown[] = [];
     for (const [index, rawEntry] of decodedEntries.value.entries()) {
       const removed = removedCommandOf(rawEntry);
       if (removed !== null) {
@@ -599,10 +631,11 @@ const make = Effect.gen(function* () {
         continue;
       }
       keybindings.push(decodedRule.value);
+      entries.push(entry);
       if (rename !== null) renames.push(rename);
     }
 
-    return { keybindings, issues, renames };
+    return { keybindings, issues, renames, entries };
   });
 
   const appliedMigrationsPath = path.join(
@@ -682,16 +715,16 @@ const make = Effect.gen(function* () {
     return configState;
   });
 
-  const revalidateAndEmit = upsertSemaphore.withPermits(1)(
-    Effect.gen(function* () {
-      const previousState = yield* Ref.get(lastEmittedStateRef);
-      const configState = yield* reloadConfigState;
-      if (!(previousState && isSameKeybindingsConfigState(previousState, configState))) {
-        yield* emitChange(configState);
-      }
-      return configState;
-    }),
-  );
+  const reloadAndEmitIfChanged = Effect.gen(function* () {
+    const previousState = yield* Ref.get(lastEmittedStateRef);
+    const configState = yield* reloadConfigState;
+    if (!(previousState && isSameKeybindingsConfigState(previousState, configState))) {
+      yield* emitChange(configState);
+    }
+    return configState;
+  });
+
+  const revalidateAndEmit = upsertSemaphore.withPermits(1)(reloadAndEmitIfChanged);
 
   const syncDefaultKeybindingsOnStartup = upsertSemaphore.withPermits(1)(
     Effect.gen(function* () {
@@ -721,7 +754,6 @@ const make = Effect.gen(function* () {
             issues: runtimeConfig.issues,
           },
         );
-        yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
         return;
       }
       for (const rename of runtimeConfig.renames) {
@@ -767,16 +799,26 @@ const make = Effect.gen(function* () {
         }
         missingDefaults.push(defaultRule);
       }
-      for (const { alongside, rule } of pendingLateDefaults) {
+      const matchedDefaults = pendingLateDefaults.filter(
+        ({ match, onlyStock }) =>
+          customConfig.some((entry) => isSameKeybindingRule(entry, match)) &&
+          !(
+            onlyStock &&
+            customConfig.some(
+              (entry) => entry.command === match.command && !isSameKeybindingRule(entry, match),
+            )
+          ),
+      );
+      for (const { add } of matchedDefaults) {
         if (
-          customConfig.some((entry) => isSameKeybindingRule(entry, alongside)) &&
+          add &&
           !customConfig.some(
             (entry) =>
-              hasSameShortcutContext(entry, rule) ||
-              isSameKeybindingRule(entry, { ...rule, when: "false" }),
+              hasSameShortcutContext(entry, add) ||
+              isSameKeybindingRule(entry, { ...add, when: "false" }),
           )
         ) {
-          missingDefaults.push(rule);
+          missingDefaults.push(add);
         }
       }
       for (const conflict of shortcutConflictWarnings) {
@@ -814,15 +856,18 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
-      const appendedReplacements = pendingLateDefaults.filter(
-        (late) => late.replaceAlongsideWith && defaultsToAppend.includes(late.rule),
+      const rawEntryOf = new Map(
+        runtimeConfig.keybindings.map((rule, index) => [rule, runtimeConfig.entries[index]]),
+      );
+      const replacements = matchedDefaults.filter(
+        ({ add, replaceWith }) => replaceWith && (!add || defaultsToAppend.includes(add)),
       );
       const updatedConfig =
-        appendedReplacements.length > 0
+        replacements.length > 0
           ? customConfig.map(
               (entry) =>
-                appendedReplacements.find((late) => isSameKeybindingRule(entry, late.alongside))
-                  ?.replaceAlongsideWith ?? entry,
+                replacements.find((late) => isSameKeybindingRule(entry, late.match))?.replaceWith ??
+                entry,
             )
           : customConfig;
       const nextConfig =
@@ -830,10 +875,11 @@ const make = Effect.gen(function* () {
       // A retired shortcut or command rewrite is a change on its own, so it has
       // to reach disk even when the backfill finds nothing to append.
       if (nextConfig !== runtimeConfig.keybindings || runtimeConfig.renames.length > 0) {
-        yield* writeConfigAtomically(nextConfig);
+        yield* writeConfigAtomically(nextConfig.map((entry) => rawEntryOf.get(entry) ?? entry));
+        yield* reloadAndEmitIfChanged;
       }
       const settledLateDefaults = pendingLateDefaults.filter(
-        (late) => !skippedDefaults.includes(late.rule),
+        (late) => !late.add || !skippedDefaults.includes(late.add),
       );
       if (settledLateDefaults.length > 0) {
         yield* recordAppliedMigrations([
@@ -841,7 +887,6 @@ const make = Effect.gen(function* () {
           ...settledLateDefaults.map((late) => late.id),
         ]);
       }
-      yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
     }),
   );
 
@@ -968,10 +1013,13 @@ const make = Effect.gen(function* () {
 
     const startup = Effect.gen(function* () {
       yield* startWatcher;
-      yield* syncDefaultKeybindingsOnStartup;
-      yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
-      const initialState = yield* loadConfigStateFromCacheOrDisk;
+      const initialState = yield* reloadConfigState;
       yield* Ref.set(lastEmittedStateRef, initialState);
+      // Its synced file writes can take tens of milliseconds; clients get what it adds as a change.
+      yield* syncDefaultKeybindingsOnStartup.pipe(
+        Effect.ignoreCause({ log: true }),
+        Effect.forkIn(watcherScope),
+      );
     });
 
     const startupExit = yield* Effect.exit(startup);

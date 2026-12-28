@@ -1,7 +1,7 @@
-import type { ServerProvider } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { providerLimitHint } from "./providerLimitHint";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 const now = Date.parse("2026-10-13T12:00:00.000Z");
 const limits = (windows: Array<{ id: string; usedPercent: number; resetsAt?: string }>) =>

@@ -1,8 +1,3 @@
-import type {
-  ScopedThreadRef,
-  ThreadPreviewLink,
-  ThreadPreviewLinkState,
-} from "@t3tools/contracts";
 import { previewLinkLabel } from "@t3tools/client-runtime/state/preview-links";
 import { MonitorIcon, XIcon } from "lucide-react";
 import { useCallback, useMemo, type MouseEvent, type SyntheticEvent } from "react";
@@ -23,6 +18,11 @@ import {
 } from "./threadPreviewLinkChip.logic";
 import { showThreadPreviewLinkContextMenu } from "./threadPreviewLinkContextMenu";
 import { openPreviewLinkExternally, useOpenThreadPreviewLink } from "./useOpenThreadPreviewLink";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type {
+  ThreadPreviewLink,
+  ThreadPreviewLinkState,
+} from "@t3tools/contracts/threadPreviewLink";
 
 const DOT_CLASS_NAME: Record<NonNullable<PreviewLinkStatePresentation["dot"]>, string> = {
   running: "bg-success",

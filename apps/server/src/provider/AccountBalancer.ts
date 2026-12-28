@@ -7,14 +7,6 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
 import {
-  type CodeProfileAccountBalancing,
-  isForkFeatureOn,
-  type ModelSelection,
-  type ProjectId,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import {
   accountLimitedUntil,
   observedLimitKey,
   rankBalancedAccounts,
@@ -35,6 +27,12 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { CodeProfiles } from "./CodeProfiles.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { isForkFeatureOn } from "@t3tools/contracts/forkFeatures";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { CodeProfileAccountBalancing } from "@t3tools/contracts/settings";
 
 /** A limit a turn hit: when it was seen and when it resets, in epoch milliseconds. */
 const ObservedLimit = Schema.Struct({ since: Schema.Number, until: Schema.Number });
@@ -254,3 +252,24 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(AccountBalancer, make);
+
+/** For tests: remembers nothing and launches on the account each launch names. */
+export const layerPassthrough = Layer.succeed(
+  AccountBalancer,
+  AccountBalancer.of({
+    recordLimit: Effect.fn("AccountBalancer.passthrough.recordLimit")(function* () {
+      yield* Effect.void;
+    }),
+    clearLimit: Effect.fn("AccountBalancer.passthrough.clearLimit")(function* () {
+      yield* Effect.void;
+    }),
+    rank: Effect.fn("AccountBalancer.passthrough.rank")(function* () {
+      return yield* Effect.succeed(null);
+    }),
+    chooseForLaunch: Effect.fn("AccountBalancer.passthrough.chooseForLaunch")(function* ({
+      selection,
+    }) {
+      return yield* Effect.succeed({ modelSelection: selection });
+    }),
+  }),
+);

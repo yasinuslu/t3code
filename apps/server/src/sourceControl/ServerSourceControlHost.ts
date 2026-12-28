@@ -2,7 +2,9 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
+import * as CodeProfiles from "../provider/CodeProfiles.ts";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -18,6 +20,27 @@ export const layer = Layer.effect(
     const git = yield* GitVcsDriver.GitVcsDriver;
     const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
     const secrets = yield* SecretResolver.SecretResolver;
+    const codeProfiles = Option.getOrUndefined(
+      yield* Effect.serviceOption(CodeProfiles.CodeProfiles),
+    );
+    const credentialContext: SourceControlHost.SourceControlHost["Service"]["credentialContext"] =
+      codeProfiles === undefined
+        ? () => Effect.undefined
+        : Effect.fn("ServerSourceControlHost.credentialContext")(function* (cwd: string) {
+            const profile = yield* CodeProfiles.resolveCodeProfileEntry(codeProfiles, cwd);
+            if (profile === undefined) return undefined;
+            return {
+              key: `profile:${profile.name}`,
+              cwd: profile.root,
+              // Clear inherited gh profile/token vars so path-based wrappers select from `cwd`.
+              env: {
+                GH_PROFILE: "",
+                GH_CONFIG_DIR: "",
+                GH_TOKEN: "",
+                GITHUB_TOKEN: "",
+              },
+            } satisfies SourceControlHost.SourceControlCredentialContext;
+          });
     return SourceControlHost.SourceControlHost.of({
       settings: {
         get: serverSettings.getSettings,
@@ -36,6 +59,7 @@ export const layer = Layer.effect(
         update: serverSettings.updateSettings,
       },
       process: { run: process.run },
+      credentialContext,
       git: {
         execute: git.execute,
         resolveCommit: git.resolveCommit,

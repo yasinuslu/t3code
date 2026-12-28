@@ -4,7 +4,6 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
-import { ProjectId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import {
@@ -13,6 +12,7 @@ import {
   ProfileVisibility,
   resolveProjectProfiles,
 } from "./ProfileVisibility.ts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 
 describe("resolveProjectProfiles", () => {
   let home: string;

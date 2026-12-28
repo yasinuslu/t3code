@@ -1,8 +1,8 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { isPresentationUnseen, usePresentationSeenStore } from "./presentationSeenStore";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 const ref = scopeThreadRef(EnvironmentId.make("env"), ThreadId.make("thread"));
 const seenNow = () => usePresentationSeenStore.getState().seenByThreadKey[scopedThreadKey(ref)];

@@ -1,10 +1,11 @@
-import { OrchestratorMcpFailure, type ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as PreviewEnvironmentService from "../../../previewEnvironment/PreviewEnvironmentService.ts";
 import { readWritableThread, unavailable } from "../../threadAccess.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { PreviewEnvironmentToolkit } from "./tools.ts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 const toFailure = (error: PreviewEnvironmentService.PreviewEnvironmentError) =>
   error.reason === "unavailable"
