@@ -1,13 +1,14 @@
 import {
   CHATGPT_USAGE_URL,
   collectHttpQuotaSources,
-  collectLimitAccounts,
-  collectLimitPools,
+  collectLimitSections,
+  collectUnreadLimitProviders,
   displayLimitWindows,
   type LimitAccount,
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
+  type LimitPresentations,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
@@ -19,7 +20,6 @@ import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/prov
 import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon, TicketIcon } from "lucide-react";
 import {
   createContext,
-  Fragment,
   type ReactNode,
   type RefObject,
   use,
@@ -52,6 +52,7 @@ import {
   formatDuration,
   formatResetsIn,
   resetCreditChoices,
+  unreadLimitText,
 } from "@t3tools/shared/usageLimitsCopy";
 
 export function accountInitials(email: string): string {
@@ -81,8 +82,6 @@ export function AccountChip({ email }: { readonly email: string }) {
     </span>
   );
 }
-
-type LimitPresentations = Parameters<typeof collectLimitAccounts>[0];
 
 /** The model picker's initials for the instance that names this account. */
 function pickerInitials(account: LimitAccount, presentations: LimitPresentations) {
@@ -800,32 +799,70 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
   );
 }
 
+/** A provider's own name, then its driver when the name hides it, then where it runs. */
+function ProviderHeading({
+  driver,
+  displayName,
+  email,
+  environments,
+}: {
+  readonly driver: LimitPool["driver"];
+  readonly displayName: string | null;
+  readonly email?: string | undefined;
+  readonly environments: readonly string[];
+}) {
+  const label = providerClients.get(driver)?.label ?? String(driver);
+  const name = displayName ?? label;
+  const detail = [
+    name.toLowerCase() === label.toLowerCase() ? null : label,
+    environments.join(", "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+      <ProviderInstanceIcon
+        driverKind={driver}
+        displayName={name}
+        indicatorBackground="var(--background)"
+        className="size-5"
+        iconClassName="size-4 text-foreground/80"
+      />
+      <span dir="auto" className="truncate">
+        {name}
+      </span>
+      {displayName === null && email ? <AccountChip email={email} /> : null}
+      {detail ? <span className="truncate font-normal text-muted-foreground">{detail}</span> : null}
+    </h2>
+  );
+}
+
 function PoolSection({
   pool,
   now,
   links,
+  showEnvironments,
 }: {
-  readonly pool: LimitPool;
+  readonly pool: ReturnType<typeof collectLimitSections>[number];
   readonly now: number;
   readonly links: readonly ExternalUsageLink[];
+  readonly showEnvironments: boolean;
 }) {
+  const { account } = pool;
   const color = barColor(pool.driver);
-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
   const windows = displayLimitWindows(pool);
   const m = useMessages();
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center gap-1">
-        <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <ProviderInstanceIcon
-            driverKind={pool.driver}
-            displayName={label}
-            indicatorBackground="var(--background)"
-            className="size-5"
-            iconClassName="size-4 text-foreground/80"
-          />
-          {label}
-        </h2>
+        <ProviderHeading
+          driver={pool.driver}
+          displayName={account.displayName}
+          email={account.email}
+          environments={
+            showEnvironments ? account.environments.map((environment) => environment.label) : []
+          }
+        />
         {links.map((link) => (
           <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
         ))}
@@ -860,7 +897,9 @@ export function UsageLimitsPooled({
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const pools = collectLimitSections(presentations, now);
+  const unread = collectUnreadLimitProviders(presentations);
+  const showEnvironments = presentations.size > 1;
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
@@ -872,22 +911,38 @@ export function UsageLimitsPooled({
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
+      unread.length === 0 &&
       quotaSources.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           <T>No provider on the selected environments reports subscription limits.</T>
         </p>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>
-        {pools.map((pool) => (
-          <Fragment key={pool.driver}>
-            <PoolSection
-              pool={pool}
-              now={now}
-              links={externalLinks.filter((link) => link.driver === pool.driver)}
-            />
-          </Fragment>
+        {pools.map((pool, index) => (
+          <PoolSection
+            key={pool.account.key}
+            pool={pool}
+            now={now}
+            // The link names every account of its driver, so only the driver's first section has it.
+            links={externalLinks.filter(
+              (link) => link.driver === pool.driver && pools[index - 1]?.driver !== pool.driver,
+            )}
+            showEnvironments={showEnvironments}
+          />
         ))}
       </SegmentPopoverContext>
+      {unread.map((provider) => (
+        <section key={provider.key} className="flex flex-col gap-3">
+          <ProviderHeading
+            driver={provider.driver}
+            displayName={provider.displayName}
+            environments={showEnvironments ? provider.environments : []}
+          />
+          <p className="rounded-lg border border-dashed border-border/60 px-4 py-3 text-sm text-muted-foreground">
+            {unreadLimitText(provider.reason, m)}
+          </p>
+        </section>
+      ))}
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>
           payload ? (

@@ -6,8 +6,8 @@ import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   collectHttpQuotaSources,
-  collectLimitAccounts,
-  collectLimitPools,
+  collectLimitSections,
+  collectUnreadLimitProviders,
   displayLimitWindows,
   paceRemainingPercent,
   remainingPercent,
@@ -19,6 +19,7 @@ import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
+  unreadLimitText,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
 import { type ReactNode, use, useId, useState } from "react";
@@ -580,7 +581,9 @@ export function UsageLimitsSection({
     selectedEnvironmentIds === null
       ? presentations
       : new Map([...presentations].filter(([id]) => selectedEnvironmentIds.has(id)));
-  const pools = collectLimitPools(collectLimitAccounts(selected), now);
+  const pools = collectLimitSections(selected, now);
+  const unread = collectUnreadLimitProviders(selected);
+  const showEnvironments = selected.size > 1;
   const quotaSources = collectHttpQuotaSources(selected);
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);
@@ -593,6 +596,7 @@ export function UsageLimitsSection({
       notices.length === 0 &&
       failedLabels.length === 0 &&
       externalLinks.length === 0 &&
+      unread.length === 0 &&
       quotaSources.length === 0 ? (
         <Text className="py-12 text-center text-base text-foreground-muted">
           {selected.size === 0
@@ -627,10 +631,17 @@ export function UsageLimitsSection({
       ))}
       {pools.map((pool) => {
         const windows = displayLimitWindows(pool);
-        const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
         const provider = providerClients.get(pool.driver)?.label ?? pool.driver;
-        const account = single && accountName(single, m);
-        const count = single?.limits.resetCredits?.availableCount ?? 0;
+        const account = accountName(pool.account, m);
+        const count = pool.account.limits.resetCredits?.availableCount ?? 0;
+        const detail = [
+          account === provider ? null : provider,
+          showEnvironments
+            ? pool.account.environments.map((environment) => environment.label).join(", ")
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
         const credits =
           count > 0
             ? gt`${plural({ count }, { one: part`${{ count }} reset credit banked`, other: part`${{ count }} reset credits banked` })}`
@@ -642,10 +653,10 @@ export function UsageLimitsSection({
           <View className="min-w-0 grow shrink flex-row items-center gap-2">
             <ProviderIcon provider={pool.driver} size={20} />
             <View className="min-w-0 flex-1">
-              <Text className="text-base font-t3-medium text-foreground">{provider}</Text>
-              {account && account !== provider ? (
+              <Text className="text-base font-t3-medium text-foreground">{account}</Text>
+              {detail ? (
                 <Text numberOfLines={1} className="text-sm text-foreground-muted">
-                  {account}
+                  {detail}
                 </Text>
               ) : null}
             </View>
@@ -665,7 +676,7 @@ export function UsageLimitsSection({
         const inlineHeading = rows.length === 1 && rows[0]?.details?.label === null;
         return (
           <View
-            key={pool.driver}
+            key={pool.account.key}
             className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4"
           >
             {inlineHeading ? null : heading}
@@ -685,6 +696,37 @@ export function UsageLimitsSection({
                 wide={wide}
               />
             ))}
+          </View>
+        );
+      })}
+      {unread.map((entry) => {
+        const provider = providerClients.get(entry.driver)?.label ?? entry.driver;
+        const name = entry.displayName ?? provider;
+        const detail = [
+          name === provider ? null : provider,
+          showEnvironments ? entry.environments.join(", ") : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <View
+            key={entry.key}
+            className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4"
+          >
+            <View className="flex-row items-center gap-2">
+              <ProviderIcon provider={entry.driver} size={20} />
+              <View className="min-w-0 flex-1">
+                <Text className="text-base font-t3-medium text-foreground">{name}</Text>
+                {detail ? (
+                  <Text numberOfLines={1} className="text-sm text-foreground-muted">
+                    {detail}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            <Text className="text-sm text-foreground-muted">
+              {unreadLimitText(entry.reason, m)}
+            </Text>
           </View>
         );
       })}
@@ -761,11 +803,13 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
     selectedIds === null
       ? presentations
       : new Map([...presentations].filter(([id]) => selectedIds.has(id)));
-  const accounts = collectLimitAccounts(selected);
-  const account = accounts.find((candidate) => candidate.key === accountKey);
-  const pool = collectLimitPools(accounts, now)
-    .find((candidate) => candidate.driver === account?.driver)
-    ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
+  const section = collectLimitSections(selected, now).find(
+    (candidate) => candidate.account.key === accountKey,
+  );
+  const account = section?.account;
+  const pool = section?.windows.find(
+    (candidate) => candidate.id === windowId && candidate.kind === windowKind,
+  );
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);

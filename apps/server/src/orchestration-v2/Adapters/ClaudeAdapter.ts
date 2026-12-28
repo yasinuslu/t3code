@@ -13962,7 +13962,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               : { overageIncluded: undefined };
             const update = claudeRateLimitEventToUpdate(rateLimitInfo, names);
             const now = yield* DateTime.now;
-            if (update && adapterOptions.onUsageLimits) {
+            // A project's own config dir can be another account than the one this instance shows.
+            const isInstanceAccount =
+              projectConfigDir === undefined ||
+              projectConfigDir.path === homePath ||
+              Boolean(adapterOptions.environment.CLAUDE_CODE_OAUTH_TOKEN);
+            if (update && isInstanceAccount && adapterOptions.onUsageLimits) {
               yield* adapterOptions.onUsageLimits({
                 ...update,
                 checkedAt: DateTime.formatIso(now),

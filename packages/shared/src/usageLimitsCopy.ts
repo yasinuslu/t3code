@@ -16,6 +16,7 @@ import {
   limitsNotice as limitsNoticeWith,
   type ResetCreditChoice,
   resetCountdown,
+  type UnreadLimitProvider,
 } from "./usageLimits.ts";
 
 const MINUTE = 60_000;
@@ -82,6 +83,18 @@ export function collectLimitNotices(
   resolve: M = mSource,
 ): readonly string[] {
   return collectLimitNoticesWith(presentations, limitNoticeCopy(resolve));
+}
+
+const UNREAD_LIMIT_COPY: Record<UnreadLimitProvider["reason"], string> = {
+  signedOut: msg("Not signed in."),
+  nextTurn: msg("Limits appear after the next message sent with this account."),
+  unsupported: msg("This account has no subscription limits."),
+  unreported: msg("No limits reported."),
+};
+
+/** @public */
+export function unreadLimitText(reason: UnreadLimitProvider["reason"], resolve: M = mSource) {
+  return resolve(UNREAD_LIMIT_COPY[reason]);
 }
 
 /** @public */

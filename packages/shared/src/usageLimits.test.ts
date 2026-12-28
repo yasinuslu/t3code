@@ -15,6 +15,8 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  collectLimitSections,
+  collectUnreadLimitProviders,
   elapsedShare,
   exhaustedUsageWindow,
   paceOf,
@@ -321,6 +323,75 @@ describe("pools", () => {
       ],
     });
     expect(accounts[0]?.limits.windows[0]?.usedPercent).toBe(55);
+  });
+
+  it("shows every named provider on its own and says why the rest have no limits", () => {
+    const named = (instanceId: string, displayName: string, rest: Partial<ServerProvider>) =>
+      provider({
+        driver: claude,
+        instanceId: ProviderInstanceId.make(instanceId),
+        displayName,
+        ...rest,
+      });
+    const own = {
+      auth: { status: "authenticated", email: "me@example.com" },
+      usageLimits: { checkedAt, windows: [{ ...window, usedPercent: 40 }] },
+    } as const;
+    const unsupported = { checkedAt, windows: [], unavailable: { reason: "unsupported" } } as const;
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          ...laptop,
+          serverConfig: {
+            providers: [
+              named("claude", "Claude", own),
+              named("clean", "Clean", own),
+              named("work", "Work", {
+                usageLimits: { checkedAt, windows: [{ ...window, usedPercent: 90 }] },
+              }),
+              named("token", "Token", { usageLimits: { ...unsupported, reportedByTurns: true } }),
+              named("api", "API", { usageLimits: unsupported }),
+              named("old", "Old", { auth: { status: "unauthenticated" } }),
+              named("new", "New", {}),
+              named("off", "Off", { enabled: false, usageLimits: unsupported }),
+            ],
+          },
+        },
+      ],
+      [
+        EnvironmentId.make("env-b"),
+        {
+          entry: { target: { label: "Desktop" } },
+          serverConfig: { providers: [named("claude", "Claude", own)] },
+        },
+      ],
+    ]);
+
+    const sections = collectLimitSections(presentations, now);
+    expect(
+      sections.map(({ account, windows }) => [
+        account.displayName,
+        account.environments.map((environment) => environment.label),
+        windows[0]?.remainingPercent,
+      ]),
+    ).toEqual([
+      ["Claude", ["Laptop", "Desktop"], 60],
+      ["Clean", ["Laptop"], 60],
+      ["Work", ["Laptop"], 10],
+    ]);
+    expect(new Set(sections.map(({ account }) => account.key)).size).toBe(3);
+    expect(
+      collectUnreadLimitProviders(presentations).map(({ displayName, reason }) => [
+        displayName,
+        reason,
+      ]),
+    ).toEqual([
+      ["Token", "nextTurn"],
+      ["API", "unsupported"],
+      ["Old", "signedOut"],
+      ["New", "unreported"],
+    ]);
   });
 
   it("merges OpenCode Go limits from machines with the same API key", () => {

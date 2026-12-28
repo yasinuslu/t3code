@@ -5,20 +5,22 @@ import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/prov
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   collectHttpQuotaSources,
-  collectLimitAccounts,
-  collectLimitPools,
+  collectLimitSections,
+  collectUnreadLimitProviders,
   displayLimitWindows,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
   type LimitAccount,
   type LimitPool,
+  type UnreadLimitProvider,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
+  unreadLimitText,
 } from "@t3tools/shared/usageLimitsCopy";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
@@ -414,32 +416,84 @@ const EMPTY_PRESENTATIONS_ATOM = Atom.make<
   Atom.Type<typeof environmentPresentations.presentationsWithProvidersAtom>
 >(new Map());
 
-const LimitPoolCard = memo(function LimitPoolCard(props: {
-  readonly pool: LimitPool;
-  readonly now: number;
-  readonly environmentIds: readonly string[] | null;
+function ProviderHeading(props: {
+  readonly driver: LimitPool["driver"];
+  readonly displayName: string | null;
+  readonly environments: readonly string[];
 }) {
-  const { pool, now, environmentIds } = props;
   const theme = useTheme();
-  const colors = useProviderColors();
-  const m = useMessages();
-  const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
-  const label = providerClients.get(pool.driver)?.label ?? pool.driver;
-  const heading = (
-    <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <ProviderIcon driver={pool.driver} size={20} />
+  const label = providerClients.get(props.driver)?.label ?? props.driver;
+  const name = props.displayName ?? label;
+  const detail = [name === label ? null : label, props.environments.join(", ")]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <>
+      <ProviderIcon driver={props.driver} size={20} />
       <View layout={{ flex: 1, gap: 2 }}>
         <Text fontSize={16} fontWeight="medium" color={theme.foreground} numberOfLines={2}>
-          {label}
+          {name}
         </Text>
-        {single?.displayName && single.displayName !== label ? (
+        {detail ? (
           <Text fontSize={13} color={theme.secondary} numberOfLines={1}>
-            {single.displayName}
+            {detail}
           </Text>
         ) : null}
       </View>
-      {single?.email ? <AccountChip email={single.email} /> : null}
-      {single ? <CreditCount account={single} /> : null}
+    </>
+  );
+}
+
+const UnreadProviderCard = memo(function UnreadProviderCard(props: {
+  readonly provider: UnreadLimitProvider;
+  readonly showEnvironments: boolean;
+}) {
+  const { provider, showEnvironments } = props;
+  const theme = useTheme();
+  const m = useMessages();
+  return (
+    <View layout={CARD_SLOT_LAYOUT}>
+      <View
+        layout={{ gap: 8, padding: 16 }}
+        style={{ background: theme.groupedCard, cornerRadius: 24, cornerCurve: "continuous" }}
+      >
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <ProviderHeading
+            driver={provider.driver}
+            displayName={provider.displayName}
+            environments={showEnvironments ? provider.environments : []}
+          />
+        </View>
+        <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+          {unreadLimitText(provider.reason, m)}
+        </Text>
+      </View>
+    </View>
+  );
+});
+
+const LimitPoolCard = memo(function LimitPoolCard(props: {
+  readonly pool: ReturnType<typeof collectLimitSections>[number];
+  readonly showEnvironments: boolean;
+  readonly now: number;
+  readonly environmentIds: readonly string[] | null;
+}) {
+  const { pool, now, environmentIds, showEnvironments } = props;
+  const { account } = pool;
+  const theme = useTheme();
+  const colors = useProviderColors();
+  const m = useMessages();
+  const heading = (
+    <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <ProviderHeading
+        driver={pool.driver}
+        displayName={account.displayName}
+        environments={
+          showEnvironments ? account.environments.map((environment) => environment.label) : []
+        }
+      />
+      {account.email ? <AccountChip email={account.email} /> : null}
+      <CreditCount account={account} />
     </View>
   );
   const rows = displayLimitWindows(pool).map((window) => ({
@@ -629,7 +683,9 @@ export function useUsageLimitBlocks(props: {
   return useMemo(() => {
     if (!enabled) return [];
     const selected = selectPresentations(presentations, selectedEnvironmentIds);
-    const pools = collectLimitPools(collectLimitAccounts(selected), now);
+    const pools = collectLimitSections(selected, now);
+    const unread = collectUnreadLimitProviders(selected);
+    const showEnvironments = selected.size > 1;
     const quotaSources = collectHttpQuotaSources(selected);
     const notices = collectLimitNotices(selected, m);
     const externalLinks = collectExternalUsageLinks(selected, m);
@@ -640,6 +696,7 @@ export function useUsageLimitBlocks(props: {
       notices.length === 0 &&
       failedLabels.length === 0 &&
       externalLinks.length === 0 &&
+      unread.length === 0 &&
       quotaSources.length === 0
     ) {
       const emptyText =
@@ -674,9 +731,23 @@ export function useUsageLimitBlocks(props: {
     }
     for (const pool of pools) {
       blocks.push({
-        key: `limits:pool:${pool.driver}`,
-        signature: JSON.stringify([pool, now, environmentIds]),
-        node: <LimitPoolCard pool={pool} now={now} environmentIds={environmentIds} />,
+        key: `limits:pool:${pool.account.key}`,
+        signature: JSON.stringify([pool, now, environmentIds, showEnvironments]),
+        node: (
+          <LimitPoolCard
+            pool={pool}
+            now={now}
+            environmentIds={environmentIds}
+            showEnvironments={showEnvironments}
+          />
+        ),
+      });
+    }
+    for (const provider of unread) {
+      blocks.push({
+        key: `limits:unread:${provider.key}`,
+        signature: JSON.stringify([provider, showEnvironments]),
+        node: <UnreadProviderCard provider={provider} showEnvironments={showEnvironments} />,
       });
     }
     for (const link of externalLinks) {

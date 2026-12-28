@@ -36,7 +36,10 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import { usageProbeTime } from "@t3tools/provider-core/server/usageLimits";
+import {
+  keepLimitsReportedByTurns,
+  usageProbeTime,
+} from "@t3tools/provider-core/server/usageLimits";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ServerConfig from "../config.ts";
@@ -469,6 +472,12 @@ export const mergeProviderSnapshot = (
       }));
   const nextWorkspaceSnapshots = nextProvider.workspaceSnapshots;
   // A provider reports only folders its own sessions saw, so registry scans of other folders stay.
+  const usageLimits =
+    nextProvider.enabled &&
+    nextProvider.auth.status !== "unauthenticated" &&
+    nextProvider.auth.email === previousProvider.auth.email
+      ? keepLimitsReportedByTurns(previousProvider.usageLimits, nextProvider.usageLimits)
+      : nextProvider.usageLimits;
   const workspaceSnapshots =
     nextWorkspaceSnapshots === undefined ||
     !nextProvider.enabled ||
@@ -484,6 +493,7 @@ export const mergeProviderSnapshot = (
   return {
     ...(savedAccount?.status === "ready" ? nextWithoutMessage : nextProvider),
     ...savedAccount,
+    ...(usageLimits === undefined ? {} : { usageLimits }),
     models,
     ...(retainsReadyCatalog(
       previousProvider,

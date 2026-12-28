@@ -150,4 +150,26 @@ describe("claudeRateLimitEventToUpdate", () => {
       ],
     });
   });
+
+  it("reads every window's share from an event that is not near a limit", () => {
+    const info = {
+      status: "allowed" as const,
+      rateLimitType: "seven_day" as const,
+      resetsAt: 1_784_000_000,
+      unifiedWindows: {
+        five_hour: { utilization: 0.04, resetsAt: 1_784_000_000, status: "allowed" },
+        seven_day: { utilization: 0.21, resetsAt: 1_784_000_000, status: "allowed" },
+        unknown_window: { utilization: 0.5 },
+      },
+    };
+    expect(
+      claudeRateLimitEventToUpdate(info, noNames)?.windows.map(({ id, usedPercent }) => [
+        id,
+        usedPercent,
+      ]),
+    ).toEqual([
+      ["five_hour", 4],
+      ["seven_day", 21],
+    ]);
+  });
 });
