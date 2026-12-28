@@ -171,22 +171,29 @@ function usageWindowEquals(a: ServerProviderUsageWindow, b: ServerProviderUsageW
 }
 
 /**
- * Keeps the windows turns reported while probes of the same sign-in read none, until they reset.
- * `undefined` is a snapshot whose first probe has not finished.
+ * Keeps the last windows read, until they reset, over a read that failed or has not finished, and
+ * over probes that read none because only turns report them.
  */
-export function keepLimitsReportedByTurns(
+export function keepLastReadLimits(
   previous: ServerProviderUsageLimits | undefined,
   next: ServerProviderUsageLimits | undefined,
 ): ServerProviderUsageLimits | undefined {
-  if (!previous?.reportedByTurns) return next;
-  if (next === undefined || next.unavailable?.reason === "probeFailed") return previous;
-  if (!next.reportedByTurns || next.windows.length > 0) return next;
+  if (!previous || (previous.windows.length === 0 && !previous.reportedByTurns)) return next;
+  const failed = next?.unavailable?.reason === "probeFailed";
+  const onlyTurnsReport =
+    previous.reportedByTurns && next?.reportedByTurns && next.windows.length === 0;
+  if (next !== undefined && !failed && !onlyTurnsReport) return next;
   const windows = previous.windows.filter(
     (window) =>
-      window.resetsAt === undefined || Date.parse(window.resetsAt) > Date.parse(next.checkedAt),
+      next === undefined ||
+      window.resetsAt === undefined ||
+      Date.parse(window.resetsAt) > Date.parse(next.checkedAt),
   );
-  if (windows.length === 0) return next;
-  return windows.length === previous.windows.length ? previous : { ...previous, windows };
+  if (windows.length === 0 && !(previous.reportedByTurns && !onlyTurnsReport)) return next;
+  if (windows.length === previous.windows.length && !previous.resetCredits) return previous;
+  // A credit can only be redeemed from a read of this run.
+  const { resetCredits: _resetCredits, ...kept } = previous;
+  return { ...kept, windows };
 }
 
 export function resolveUsageLimitsAfterProbe(input: {
@@ -202,11 +209,11 @@ export function resolveUsageLimitsAfterProbe(input: {
     );
   }
   if (!published) return probed;
-  if (probed && published.reportedByTurns) return keepLimitsReportedByTurns(published, probed);
+  if (probed && published.reportedByTurns) return keepLastReadLimits(published, probed);
   if (probed?.reportedByTurns && published.unavailable?.reason === "probeFailed") {
     // Turns can report before the first probe says that only they can.
     const { unavailable: _unavailable, ...reported } = published;
-    return keepLimitsReportedByTurns({ ...reported, reportedByTurns: true }, probed);
+    return keepLastReadLimits({ ...reported, reportedByTurns: true }, probed);
   }
   const previous = probes.get(published.windows);
   if (

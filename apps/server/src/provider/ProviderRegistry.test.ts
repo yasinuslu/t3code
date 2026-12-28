@@ -840,6 +840,46 @@ it.layer(
   });
 
   describe("ProviderRegistry.layer", () => {
+    it("keeps Claude's saved limits over a failed read, but never for another account", () => {
+      const claude = (
+        auth: ServerProvider["auth"],
+        usageLimits?: ServerProvider["usageLimits"],
+      ): ServerProvider => ({
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        status: "ready",
+        enabled: true,
+        installed: true,
+        auth,
+        checkedAt: "2026-03-25T00:00:00.000Z",
+        version: "2.0.0",
+        models: [],
+        slashCommands: [],
+        skills: [],
+        ...(usageLimits ? { usageLimits } : {}),
+      });
+      const checkedAt = "2026-03-25T00:00:00.000Z";
+      const windows = [
+        { id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 21 },
+      ] as const;
+      const failed = { checkedAt, windows: [], unavailable: { reason: "probeFailed" } } as const;
+      const account = (email: string, workspaceId?: string) =>
+        ({ status: "authenticated", email, ...(workspaceId ? { workspaceId } : {}) }) as const;
+      const saved = claude(account("a@example.com", "org-a"), {
+        checkedAt,
+        windows,
+        resetCredits: { availableCount: 1 },
+      });
+      const pending = ProviderRegistry.mergeProviderSnapshot(saved, claude({ status: "unknown" }));
+      assert.deepStrictEqual(pending.usageLimits, { checkedAt, windows });
+      const after = (auth: ServerProvider["auth"]) =>
+        ProviderRegistry.mergeProviderSnapshot(pending, claude(auth, failed)).usageLimits?.windows;
+      assert.deepStrictEqual(after(account("a@example.com")), windows);
+      assert.deepStrictEqual(after(account("b@example.com")), []);
+      assert.deepStrictEqual(after(account("a@example.com", "org-b")), []);
+      assert.deepStrictEqual(after({ status: "authenticated" }), []);
+    });
+
     it("marks folder catalogs pending when a machine refresh changes the machine models", () => {
       const machineModel = {
         slug: "opencode/big-pickle",

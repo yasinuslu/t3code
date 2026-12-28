@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   applyUsageLimitsUpdate,
-  keepLimitsReportedByTurns,
+  keepLastReadLimits,
   resolveUsageLimitsAfterProbe,
 } from "./usageLimits.ts";
 
@@ -144,7 +144,7 @@ describe("resolveUsageLimitsAfterProbe", () => {
     expect(resolveUsageLimitsAfterProbe({ published: live, probed: beforeReset })).toBe(live);
     const failed = { checkedAt, windows: [], unavailable: { reason: "probeFailed" as const } };
     expect(resolveUsageLimitsAfterProbe({ published: live, probed: failed })).toBe(live);
-    expect(keepLimitsReportedByTurns(live, undefined)).toBe(live);
+    expect(keepLastReadLimits(live, undefined)).toBe(live);
     const beforeAnyProbe = applyUsageLimitsUpdate({
       previous: undefined,
       checkedAt,
@@ -155,5 +155,19 @@ describe("resolveUsageLimitsAfterProbe", () => {
     ).toEqual({ checkedAt, windows: [session], reportedByTurns: true });
     const afterReset = probe("2026-09-03T14:00:01.000Z");
     expect(resolveUsageLimitsAfterProbe({ published: live, probed: afterReset })).toBe(afterReset);
+  });
+
+  it("keeps saved limits over a failed read until they reset", () => {
+    const saved = { checkedAt, windows: [session] };
+    const failed = (at: string) => ({
+      checkedAt: at,
+      windows: [],
+      unavailable: { reason: "probeFailed" as const },
+    });
+    expect(keepLastReadLimits(saved, failed("2026-09-03T13:00:00.000Z"))).toBe(saved);
+    const afterReset = failed("2026-09-03T14:00:01.000Z");
+    expect(keepLastReadLimits(saved, afterReset)).toBe(afterReset);
+    const read = { checkedAt, windows: [{ ...session, usedPercent: 1 }] };
+    expect(keepLastReadLimits(saved, read)).toBe(read);
   });
 });

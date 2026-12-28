@@ -3,6 +3,7 @@ import {
   type ServerProvider,
   ServerProvider as ServerProviderSchema,
 } from "@t3tools/contracts/server";
+import { keepLastReadLimits } from "@t3tools/provider-core/server/usageLimits";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -80,6 +81,10 @@ export const hydrateCachedProvider = (input: {
 
   const { message: _fallbackMessage, ...fallbackWithoutMessage } = input.fallbackProvider;
   const models = mergeProviderModels(input.fallbackProvider.models, input.cachedProvider.models);
+  const usageLimits =
+    input.cachedProvider.driver === "claudeAgent"
+      ? keepLastReadLimits(input.cachedProvider.usageLimits, undefined)
+      : undefined;
   const hydratedProvider: ServerProvider = {
     ...fallbackWithoutMessage,
     models: input.fallbackProvider.auth.subscriptionSharing
@@ -94,10 +99,7 @@ export const hydrateCachedProvider = (input: {
     checkedAt: input.cachedProvider.checkedAt,
     slashCommands: input.cachedProvider.slashCommands,
     skills: input.cachedProvider.skills,
-    // No probe can read these again, so the saved copy is the only one.
-    ...(input.cachedProvider.usageLimits?.reportedByTurns
-      ? { usageLimits: input.cachedProvider.usageLimits }
-      : {}),
+    ...(usageLimits === undefined ? {} : { usageLimits }),
     // Not from a probe of this run. An older build can have saved it without an endpoint marker,
     // so analytics does not trust its model names. The first probe replaces it.
     modelsIncomplete: true,

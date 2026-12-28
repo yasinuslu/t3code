@@ -36,10 +36,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import {
-  keepLimitsReportedByTurns,
-  usageProbeTime,
-} from "@t3tools/provider-core/server/usageLimits";
+import { keepLastReadLimits, usageProbeTime } from "@t3tools/provider-core/server/usageLimits";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ServerConfig from "../config.ts";
@@ -450,6 +447,19 @@ const retainsReadyCatalog = (
     (previousProvider.modelsRetained === true &&
       previousProvider.checkedAt === nextProvider.checkedAt));
 
+/** Claude's read often misses its deadline at startup. Other drivers clear their own limits. */
+const keepsClaudeAccount = (previous: ServerProvider, next: ServerProvider): boolean => {
+  if (next.driver !== "claudeAgent" || !next.enabled || next.auth.status === "unauthenticated") {
+    return false;
+  }
+  const conflicts = (a: string | undefined, b: string | undefined) =>
+    a !== undefined && b !== undefined && a !== b;
+  if (conflicts(previous.auth.workspaceId, next.auth.workspaceId)) return false;
+  return next.auth.status === "authenticated"
+    ? previous.auth.email === next.auth.email
+    : !conflicts(previous.auth.email, next.auth.email);
+};
+
 export const mergeProviderSnapshot = (
   previousProvider: ServerProvider | undefined,
   nextProvider: ServerProvider,
@@ -472,12 +482,20 @@ export const mergeProviderSnapshot = (
       }));
   const nextWorkspaceSnapshots = nextProvider.workspaceSnapshots;
   // A provider reports only folders its own sessions saw, so registry scans of other folders stay.
-  const usageLimits =
-    nextProvider.enabled &&
-    nextProvider.auth.status !== "unauthenticated" &&
-    nextProvider.auth.email === previousProvider.auth.email
-      ? keepLimitsReportedByTurns(previousProvider.usageLimits, nextProvider.usageLimits)
-      : nextProvider.usageLimits;
+  const usageLimits = keepsClaudeAccount(previousProvider, nextProvider)
+    ? keepLastReadLimits(previousProvider.usageLimits, nextProvider.usageLimits)
+    : nextProvider.usageLimits;
+  // Limits kept over a check that has not named the account stay tied to the one they are from.
+  const keptAccount =
+    usageLimits !== nextProvider.usageLimits && nextProvider.auth.status !== "authenticated"
+      ? {
+          auth: {
+            ...nextProvider.auth,
+            email: previousProvider.auth.email,
+            workspaceId: previousProvider.auth.workspaceId,
+          },
+        }
+      : undefined;
   const workspaceSnapshots =
     nextWorkspaceSnapshots === undefined ||
     !nextProvider.enabled ||
@@ -493,6 +511,7 @@ export const mergeProviderSnapshot = (
   return {
     ...(savedAccount?.status === "ready" ? nextWithoutMessage : nextProvider),
     ...savedAccount,
+    ...keptAccount,
     ...(usageLimits === undefined ? {} : { usageLimits }),
     models,
     ...(retainsReadyCatalog(
