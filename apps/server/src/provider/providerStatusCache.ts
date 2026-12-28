@@ -94,8 +94,8 @@ export const hydrateCachedProvider = (input: {
     checkedAt: input.cachedProvider.checkedAt,
     slashCommands: input.cachedProvider.slashCommands,
     skills: input.cachedProvider.skills,
-    // No probe can read these again, so the saved copy is the only one.
-    ...(input.cachedProvider.usageLimits?.reportedByTurns
+    // Shown until a read succeeds; see keepLastReadLimits.
+    ...(input.cachedProvider.driver === "claudeAgent" && input.cachedProvider.usageLimits
       ? { usageLimits: input.cachedProvider.usageLimits }
       : {}),
     // Not from a probe of this run. An older build can have saved it without an endpoint marker,
