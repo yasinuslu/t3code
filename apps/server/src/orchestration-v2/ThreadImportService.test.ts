@@ -229,15 +229,17 @@ it.effect("an import writes the conversation as imported history, once", () =>
   }),
 );
 
-it.effect("a moved thread's shell names the thread it came from", () =>
+it.effect("a moved thread's shell names the thread it came from and stays clean", () =>
   Effect.gen(function* () {
     const dispatched = yield* Ref.make<ReadonlyArray<CommandId>>([]);
     yield* Effect.gen(function* () {
       const imports = yield* ThreadImportService.ThreadImportService;
       const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const { threadId } = yield* imports.importThread(request);
+      const { threadId } = yield* imports.importThread({ ...request, cleanContext: true });
       const { threads } = yield* projections.getShellSnapshot();
-      const shell = JSON.stringify(threads.find((thread) => thread.id === threadId));
+      const moved = threads.find((thread) => thread.id === threadId);
+      assert.isTrue(moved?.cleanContext);
+      const shell = JSON.stringify(moved);
       // Clients need both ids to hide a cached copy while the source machine is offline.
       assert.include(shell, source.environmentId);
       assert.include(shell, source.threadId);
