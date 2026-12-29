@@ -8375,9 +8375,9 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
-  for (const owner of ["user", "profile"])
+  for (const owner of ["user", "profile", "thread"])
     it.effect(
-      `measures a subagent's context against its own model's window in the ${owner} settings`,
+      `measures a subagent's context against its own model's window from the ${owner}'s settings`,
       () =>
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;
@@ -8392,7 +8392,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
           );
           const model = "claude-opus-5-5";
           const h = yield* makeClaudeHarness({
-            ...(owner === "user"
+            ...(owner !== "profile"
               ? { settings: { ...DEFAULT_CLAUDE_SETTINGS, homePath: home } }
               : {
                   configDirResolver: {
@@ -8400,7 +8400,13 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
                     invalidate: Effect.void,
                   },
                 }),
-            modelSelection: { ...CLAUDE_TEST_MODEL_SELECTION, model },
+            modelSelection: {
+              ...CLAUDE_TEST_MODEL_SELECTION,
+              model,
+              ...(owner === "thread"
+                ? { options: [{ id: "autoCompactWindow", value: "200000" }] }
+                : {}),
+            },
           });
           yield* h.startTurn("Use two subagents.");
           yield* h.claude.emitAll(
@@ -8426,7 +8432,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
                   ? [e.providerThread.contextUsage.maxTokens]
                   : [],
               ),
-            [400_000, 150_000],
+            owner === "thread" ? [200_000, 200_000] : [400_000, 150_000],
           );
         }).pipe(Effect.provide(layerAdapterTest)),
     );

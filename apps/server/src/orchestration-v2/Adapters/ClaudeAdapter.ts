@@ -11672,7 +11672,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           if (autoCompactWindow === undefined && live !== null) {
             autoCompactWindow = yield* resolveAutoCompactWindow(
               live.settingsCwd,
-              selection,
+              // The thread's own window is a session setting, so its subagents get it too.
+              {
+                ...compileClaudeModelSelection(selection, modelCatalog),
+                settings: live.selection.settings,
+              },
               live.launchArgSettings,
               sessionHome,
             );
