@@ -198,6 +198,7 @@ export function ProviderInstanceDetail({
   secretSources,
   account,
   accountExtra,
+  codexCliSwitch,
   managedRuntime,
   acpProjects = NO_PROJECTS,
   hiddenModels,
@@ -232,6 +233,8 @@ export function ProviderInstanceDetail({
   }) => ReactNode;
   /** Rows about the account that stay whatever the sign-in shows. */
   readonly accountExtra?: ReactNode;
+  /** Moves Codex between its ChatGPT connection and the CLI's sign-in; null where neither applies. */
+  readonly codexCliSwitch: { readonly notice: ReactNode; readonly switchBack: ReactNode };
   /** Replaces the launch fields where T3 Code manages the runtime itself. */
   readonly managedRuntime: ReactNode;
   readonly acpProjects?: typeof NO_PROJECTS | undefined;
@@ -445,10 +448,12 @@ export function ProviderInstanceDetail({
         {projectOverride ? (
           <p className="text-xs text-muted-foreground">
             <T>
-              The switch applies to this project. Everything below applies to the whole environment.
+              Turning it on or off applies to this project. Everything below applies to the whole
+              environment.
             </T>
           </p>
         ) : null}
+        {codexCliSwitch.notice}
 
         {projectOverride && accountRows && !resolveProviderInstanceEnabled(instance) ? (
           <Alert variant="info" role="note">
@@ -598,6 +603,7 @@ export function ProviderInstanceDetail({
         className="has-[>[data-slot=settings-group]:empty]:hidden"
       >
         {accountRows}
+        {codexCliSwitch.switchBack}
         {accountExtra}
         {driverOption ? (
           <div {...inertWhenReadOnly} className={cn("empty:hidden", inertWhenReadOnly.className)}>
