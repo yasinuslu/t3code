@@ -1424,7 +1424,7 @@ interface MathSearchTarget {
 }
 
 /** Search text normalized as ordinary Markdown without math, matching `threadFindText.ts`. */
-function populateMathSearchText(walk: Walk): void {
+function populateMathSearchText(walk: Walk, normalize = walk.options.mathSearch === true): void {
   const targets: MathSearchTarget[] = [];
   let needsParse = false;
   for (const entry of walk.mathEntries) {
@@ -1444,11 +1444,11 @@ function populateMathSearchText(walk: Walk): void {
     if (MATH_SEARCH_MARKDOWN_SYNTAX.test(raw)) needsParse = true;
     targets.push({ entry, start, end, raw });
   }
-  if (!needsParse || !walk.options.mathSearch) return;
+  if (!needsParse || !normalize) return;
   normalizeMathSearchText(targets, walk);
 }
 
-const SVG_POSITION = /<svg [^>]*?data-sourcepos="(\d+)-(\d+)"/g;
+const SVG_POSITION = /<svg [^<>]*?data-sourcepos="(\d+)-(\d+)"/g;
 
 /** Search text for all of a file's math at once, by `positionKey`: it takes a parse of the file. */
 function documentMathSearchTexts(
@@ -2050,14 +2050,14 @@ function walks(
 }
 
 /** Words' hast with the chat's additions, sanitized. Its math waits for `restoreMath`. */
-function chatHast(tree: Root, walk: Walk): Root {
+function chatHast(tree: Root, walk: Walk, normalizeMath = walk.options.mathSearch === true): Root {
   const { extensions, elements: wantsElements, escapeHtml } = walk.options;
   const elements =
     wantsElements === true && !escapeHtml && !extensions.preview && !extensions.inert;
   // Before the walk, so a component's body stays the text the model wrote.
   if (elements) rehypeElements()(tree as never);
   transform(tree, walk, false, false);
-  if (walk.mathEntries.length > 0) populateMathSearchText(walk);
+  if (walk.mathEntries.length > 0) populateMathSearchText(walk, normalizeMath);
   preserveImageSourceMeta(tree as never);
   normalizeLocalFileLinks(tree as never);
   return sanitizeChatHast(tree, elements ? ELEMENT_SLOT_PROPERTIES : undefined);
@@ -2142,12 +2142,14 @@ export function wordsBlocks(markdown: string, math: boolean, elements = false): 
       (html) => html,
     );
   const nextWalk = walks(markdown, options, source.options);
+  const searchOptions: WordsHastOptions = { ...options, mathSearch: true };
   let searchTexts: ReadonlyMap<string, string> | undefined;
   const contentOf = (first: number, last: number, mathSearch: boolean) => {
-    const walk = nextWalk();
-    const hast = chatHast(parseRange(first, last), walk);
+    const baseWalk = nextWalk();
+    const walk = mathSearch ? { ...baseWalk, options: searchOptions } : baseWalk;
+    const hast = chatHast(parseRange(first, last), walk, mathSearch && isWhole);
     if (walk.math.size === 0) return hast;
-    if (mathSearch) {
+    if (mathSearch && !isWhole && walk.mathEntries.length > 0) {
       searchTexts ??= documentMathSearchTexts(render().html, walk, source.offsetOf);
       for (const entry of walk.mathEntries) {
         entry.searchText = searchTexts.get(positionKey(entry.svg)) ?? entry.searchText;
