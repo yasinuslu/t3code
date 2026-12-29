@@ -48,6 +48,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 const projectId = ProjectId.make("project:title-regeneration");
+const otherProjectId = ProjectId.make("project:title:other-profile");
 const modelSelection = {
   instanceId: ProviderInstanceId.make("codex"),
   model: "gpt-5.1-codex",
@@ -77,32 +78,39 @@ function makeHarness(
       databaseLayer: layerDatabase,
       runEffectWorker: false,
       textGeneration: { generateThreadTitle },
+      settings: { projectProfiles: { "/repo": "yu", "/other": "sn" } },
     },
   );
   const createdAt = "2026-06-20T00:00:00.000Z";
   const layerProject = Layer.effectDiscard(
     Effect.flatMap(ProjectStore.ProjectStoreV2, (projects) =>
-      projects.apply({
-        sequence: 0,
-        eventId: EventId.make(`created:${projectId}`),
-        aggregateKind: "project",
-        aggregateId: projectId,
-        occurredAt: createdAt,
-        commandId: null,
-        causationEventId: null,
-        correlationId: null,
-        metadata: {},
-        type: "project.created",
-        payload: {
-          projectId,
-          title: "Project",
-          workspaceRoot: "/repo",
-          defaultModelSelection: modelSelection,
-          scripts: [],
-          createdAt,
-          updatedAt: createdAt,
-        },
-      }),
+      Effect.forEach(
+        [
+          { projectId, workspaceRoot: "/repo" },
+          { projectId: otherProjectId, workspaceRoot: "/other" },
+        ],
+        (project) =>
+          projects.apply({
+            sequence: 0,
+            eventId: EventId.make(`created:${project.projectId}`),
+            aggregateKind: "project",
+            aggregateId: project.projectId,
+            occurredAt: createdAt,
+            commandId: null,
+            causationEventId: null,
+            correlationId: null,
+            metadata: {},
+            type: "project.created",
+            payload: {
+              ...project,
+              title: "Project",
+              defaultModelSelection: modelSelection,
+              scripts: [],
+              createdAt,
+              updatedAt: createdAt,
+            },
+          }),
+      ),
     ).pipe(Effect.orDie),
   ).pipe(Layer.provide(ProjectStore.layer.pipe(Layer.provide(layerDatabase))));
   return {
@@ -119,6 +127,7 @@ function makeHarness(
 function createThread(input: {
   readonly command: string;
   readonly thread: string;
+  readonly projectId?: ProjectId;
   readonly worktreePath?: string;
 }) {
   return Effect.gen(function* () {
@@ -128,7 +137,7 @@ function createThread(input: {
       type: "thread.create",
       commandId: CommandId.make(input.command),
       threadId,
-      projectId,
+      projectId: input.projectId ?? projectId,
       title: "Seed title",
       modelSelection,
       runtimeMode: "full-access",
@@ -585,6 +594,35 @@ describe("ThreadTitleRegenerationService", () => {
           const call = harness.generateThreadTitle.mock.lastCall?.[0];
           assert.deepEqual(call?.referencedThreadTitles, ["Seed title"], name);
         }
+      }).pipe(Effect.provide(harness.layer));
+    }),
+  );
+
+  it.effect("leaves out the title of a referenced thread in another code profile", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness();
+      yield* Effect.gen(function* () {
+        const titleRegeneration = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+        const sourceThreadId = yield* createThread({
+          command: "command:title:profile:source",
+          thread: "02882a58-6774-4857-afe8-f16a56d6bfbe",
+          projectId: otherProjectId,
+        });
+        const command = "command:title:profile";
+        const threadId = yield* createThread({ command, thread: "thread:title:profile" });
+        yield* dispatchUserMessage({
+          command: `${command}:message`,
+          threadId,
+          text: `Report back to ${sourceThreadId}`,
+        });
+        yield* titleRegeneration.execute({
+          threadId,
+          requestId: yield* armRegeneration({ command: `${command}:arm`, threadId }),
+          kind: { type: "initial", messageId: MessageId.make(`${command}:message:message`) },
+        });
+        const call = harness.generateThreadTitle.mock.lastCall?.[0];
+        assert.isDefined(call);
+        assert.isUndefined(call?.referencedThreadTitles);
       }).pipe(Effect.provide(harness.layer));
     }),
   );

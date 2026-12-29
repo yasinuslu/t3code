@@ -1,8 +1,15 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
-import { CommandId, type MessageId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  type MessageId,
+  type ProjectId,
+  type RunId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { COMMON_PROFILE } from "@t3tools/contracts/environment";
 import { TextGenerationError } from "@t3tools/contracts/git";
 import type {
   OrchestrationV2AppThread,
@@ -21,6 +28,7 @@ import * as Schema from "effect/Schema";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as ProfileVisibility from "../workspace/ProfileVisibility.ts";
 import type { OrchestratorV2Error } from "./Orchestrator.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import { forkInheritedRunOrdinals, ProjectionStoreThreadNotFoundError } from "./ProjectionStore.ts";
@@ -103,6 +111,7 @@ const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const textGeneration = yield* TextGeneration.TextGeneration;
   const fileSystem = yield* FileSystem.FileSystem;
+  const profileVisibility = yield* ProfileVisibility.make;
 
   const complete = (input: {
     readonly threadId: ThreadId;
@@ -172,12 +181,33 @@ const make = Effect.gen(function* () {
       : { title, history: context.message };
   });
 
+  const profileOf = Effect.fnUntraced(function* (projectId: ProjectId) {
+    const project = yield* projects.get(projectId, { includeDeleted: true });
+    if (Option.isNone(project)) return null;
+    const { workspaceRoot } = project.value;
+    const profiles = yield* profileVisibility.profilesOf([{ id: projectId, workspaceRoot }]);
+    return profiles.get(projectId) ?? null;
+  });
+
   const referencedThreadTitles = Effect.fn("ThreadTitleRegenerationService.referencedThreadTitles")(
-    function* (message: OrchestrationV2ConversationMessage) {
+    function* (message: OrchestrationV2ConversationMessage, projectId: ProjectId) {
       const ids = referencedThreadIdCandidates(message);
       if (ids.length === 0) return [];
       const titles = yield* threads.getThreadTitles(ids);
-      return ids.flatMap((id) => titles[id] ?? []).slice(0, MAX_REFERENCED_THREADS);
+      const named = ids.filter((id) => titles[id] !== undefined);
+      if (named.length === 0) return [];
+      // Another profile's title must not reach this profile's account or its locked windows.
+      const profile = (yield* profileOf(projectId)) ?? COMMON_PROFILE;
+      const visible = yield* Effect.filter(named, (id) =>
+        Effect.gen(function* () {
+          const shell = yield* threads.getThreadShell(id);
+          return (
+            shell !== null &&
+            ProfileVisibility.isProfileVisible(yield* profileOf(shell.projectId), profile)
+          );
+        }),
+      );
+      return visible.flatMap((id) => titles[id] ?? []).slice(0, MAX_REFERENCED_THREADS);
     },
   );
 
@@ -218,7 +248,8 @@ const make = Effect.gen(function* () {
                 message: isAttachmentOnlyBootstrapPrompt(message.text) ? "" : message.text,
                 attachments: message.attachments,
               };
-        if (message !== undefined) referencedTitles = yield* referencedThreadTitles(message);
+        if (message !== undefined)
+          referencedTitles = yield* referencedThreadTitles(message, projection.thread.projectId);
       } else {
         context = formatThreadTitleContext(
           projection.messages.filter((message) => !message.streaming),
