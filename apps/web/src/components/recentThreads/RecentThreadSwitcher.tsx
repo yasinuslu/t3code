@@ -27,7 +27,9 @@ import {
 import { resolveShortcutCommand } from "../../keybindings";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { composerDraftPreview } from "../../lib/terminalContext";
+import { profileLockNow } from "../../profileLock";
 import { readPagePanelRef } from "../../state/pagePanel";
+import { environmentProjects } from "../../state/projects";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { registerCommands } from "../../shortcuts/dispatcher";
@@ -125,6 +127,8 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
       .filter((t) => t.archivedAt === null);
     const moved = movedThreadCopyKeys(active);
     const { draftThreadsByThreadKey, draftsByThreadKey } = useComposerDraftStore.getState();
+    const locked = profileLockNow() !== null;
+    const projects = registry.get(environmentProjects.projectsAtom);
     return new Set([
       ...active
         .filter((t) => !moved.has(threadKey(scopeThreadRef(t.environmentId, t.id))))
@@ -136,6 +140,12 @@ function createRecentThreadSwitcher(router: AnyRouter, registry: AtomRegistry.At
           draftId !== null &&
           session !== undefined &&
           session.promotedTo == null &&
+          // A locked window is not sent other profiles' projects.
+          (!locked ||
+            projects.some(
+              (project) =>
+                project.environmentId === session.environmentId && project.id === session.projectId,
+            )) &&
           composerDraftHasUserContent(draftsByThreadKey[draftId])
         );
       }),

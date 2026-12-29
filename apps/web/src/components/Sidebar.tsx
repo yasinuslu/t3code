@@ -281,6 +281,7 @@ import { SidebarManagerEntry } from "./sidebar/SidebarManagerEntry";
 import { useForkFeature } from "../forkFeatures";
 import { CodeProfileProbes, SpaceSwitcher, useSpaceMouseButtons } from "./sidebar/SpaceSwitcher";
 import { useSidebarSpaces } from "./sidebar/useSidebarSpaces";
+import { profileLockNow } from "../profileLock";
 import { ALL_SPACE_ID, isCustomSpace } from "../spaceStore";
 import {
   SpaceMembershipPopoverLayer,
@@ -1753,7 +1754,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
   const { draftIds, routeDraftComposer } = useSidebarDrafts(
-    scopedProjectKeys,
+    // Drafts live in the browser, so a locked window drops those of projects it was not sent.
+    scopedProjectKeys ?? (profileLockNow() === null ? null : new Set(projectByKey.keys())),
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
