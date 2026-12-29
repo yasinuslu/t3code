@@ -8286,6 +8286,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       model: "claude-opus-5-5",
       userSettings: '{"autoCompactWindow":500000}',
       options: [{ id: "autoCompactWindow", value: "800000" }],
+      maxTokens: 800_000,
       threshold: 767_000,
     },
     {
@@ -8294,6 +8295,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
       model: "claude-opus-5-5",
       userSettings: '{"autoCompactWindow":500000}',
       options: [{ id: "autoCompactWindow", value: "default" }],
+      maxTokens: 500_000,
       threshold: 467_000,
     },
     {
