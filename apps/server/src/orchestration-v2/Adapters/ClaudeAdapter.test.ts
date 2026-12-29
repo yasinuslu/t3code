@@ -272,10 +272,33 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
     );
     defaultEnvironment = { CLAUDE_CONFIG_DIR: configDir };
   }
+  const onForkSession = options.query?.onForkSession;
   const fake = yield* makeFakeClaudeQueryRunner({
     sessionId: NATIVE_SESSION,
     manual: true,
     ...options.query,
+    ...(onForkSession === undefined
+      ? {}
+      : {
+          // The SDK leaves the copy in the Claude home it was given.
+          onForkSession: (input) =>
+            onForkSession(input).pipe(
+              Effect.tap(({ sessionId }) => {
+                const copies = path.join(
+                  input.environment.CLAUDE_CONFIG_DIR ?? "",
+                  "projects",
+                  "c",
+                );
+                const copy = path.join(copies, `${sessionId}.jsonl`);
+                return fileSystem.exists(copies).pipe(
+                  Effect.flatMap((staged) =>
+                    staged ? fileSystem.writeFileString(copy, "", { flag: "a" }) : Effect.void,
+                  ),
+                  Effect.orDie,
+                );
+              }),
+            ),
+        }),
   });
 
   const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
