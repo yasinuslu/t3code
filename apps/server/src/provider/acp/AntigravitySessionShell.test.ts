@@ -16,7 +16,9 @@ layer(NodeServices.layer)("makeAntigravitySessionShell", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const directory = `${yield* fs.makeTempDirectoryScoped()}/it's here`;
-      const PATH = "/usr/local/bin:/usr/bin:/bin";
+      // The host's own PATH: on NixOS the shells are not in /usr/bin or /bin.
+      // oxlint-disable-next-line t3code/no-global-process-runtime -- The shim runs real host shells.
+      const PATH = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
       const shell = yield* makeAntigravitySessionShell({ directory, environment: { PATH } });
       yield* shell.setSessionEnvironment("one", { T3CODE_THREAD_ID: "it's $(one)" });
       yield* shell.setSessionEnvironment("two", { T3CODE_THREAD_ID: "two" });
