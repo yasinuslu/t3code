@@ -9,6 +9,8 @@ import { makeAntigravitySessionShell } from "./AntigravitySessionShell.ts";
 
 // oxlint-disable-next-line t3code/no-global-process-runtime -- The shim only exists on POSIX hosts.
 const windowsHost = process.platform === "win32";
+// On NixOS the shells are not in /usr/bin or /bin.
+const hostPath = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
 
 layer(NodeServices.layer)("makeAntigravitySessionShell", (it) => {
   it.effect.skipIf(windowsHost)("gives each session's commands only that session's variables", () =>
@@ -16,9 +18,7 @@ layer(NodeServices.layer)("makeAntigravitySessionShell", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const directory = `${yield* fs.makeTempDirectoryScoped()}/it's here`;
-      // The host's own PATH: on NixOS the shells are not in /usr/bin or /bin.
-      // oxlint-disable-next-line t3code/no-global-process-runtime -- The shim runs real host shells.
-      const PATH = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
+      const PATH = hostPath;
       const shell = yield* makeAntigravitySessionShell({ directory, environment: { PATH } });
       yield* shell.setSessionEnvironment("one", { T3CODE_THREAD_ID: "it's $(one)" });
       yield* shell.setSessionEnvironment("two", { T3CODE_THREAD_ID: "two" });
