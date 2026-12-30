@@ -5,7 +5,7 @@ const BARE_THREAD_LINK_PATTERN =
   /(?:t3code:\/\/threads|t3:\/\/thread)\/[^\s/()<>[\]]+\/[^\s/()<>[\]]*[^\s/()<>[\].,;:!?'"]/giu;
 
 /** Bare thread links in prose, which the chat links so they render as thread chips. */
-export function bareThreadLinkMatches(
+export function bareThreadDeepLinkMatches(
   text: string,
 ): Array<{ readonly index: number; readonly href: string }> {
   if (!text.includes("t3")) return [];
