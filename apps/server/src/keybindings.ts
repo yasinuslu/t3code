@@ -606,7 +606,7 @@ const make = Effect.gen(function* () {
       ) {
         return [{ value: entry, rule: decodedRule.value }];
       }
-      return [{ value: rawEntry, rule: null }];
+      return [{ value: entry, rule: null }];
     });
   });
 

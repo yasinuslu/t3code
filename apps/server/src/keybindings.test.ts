@@ -979,6 +979,14 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         ["key", "when", "when"],
       );
       assert.deepEqual(yield* persisted, [badShortcut, badWhen, { ...futureCommand, when: false }]);
+
+      // The issue names a retired command by its new name, and removal must still find the entry.
+      yield* fs.writeFileString(
+        keybindingsConfigPath,
+        JSON.stringify([{ key: "ctrl+", command: "manager.open" }]),
+      );
+      yield* keybindings.removeKeybindingRule({ key: "ctrl+", command: "manager.toggle" });
+      assert.deepEqual(yield* persisted, []);
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
