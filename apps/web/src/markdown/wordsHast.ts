@@ -34,8 +34,13 @@ import { rehypeChipPunctuation } from "../components/chat/markdownChipPunctuatio
 import { createHeadingIds, rehypeHeadingIds } from "../components/chat/markdownFragments";
 import { rehypeTextDirection } from "../components/chat/markdownTextDirection";
 import { setBareLinkMeasure } from "@t3tools/shared/markdownClipboard";
-import { bareThreadLinkMatches } from "../components/chat/threadLinkMarkdown";
+import { bareThreadDeepLinkMatches } from "../components/chat/threadLinkMarkdown";
 import { ELEMENT_SLOT_PROPERTIES, rehypeElements } from "../elements/rehypeElements";
+import {
+  bareThreadLinkMatches,
+  bareThreadLinkUnderscores,
+  THREAD_LINK_PROTOCOL,
+} from "@t3tools/shared/threadLinks";
 import { THREAD_FIND_BLOCK_TAGS } from "@t3tools/shared/threadFindBlockTags";
 import { CLOSES_PARAGRAPH, hastSize, type HtmlBlock, htmlBlocks, TAG, VOID } from "./htmlBlocks";
 
@@ -521,11 +526,15 @@ interface MarkdownHtml {
 }
 
 function markdownHtml(markdown: string, options: RenderOptions): MarkdownHtml {
-  const source = options.texDelimiters ? markdownWithWholeDisplayMath(markdown, false) : markdown;
+  const text = options.texDelimiters ? markdownWithWholeDisplayMath(markdown, false) : markdown;
+  const escapes = bareThreadLinkUnderscores(text);
+  const source = escapes
+    ? text.replaceAll("_", (character, offset: number) => (escapes.has(offset) ? "\\_" : character))
+    : text;
   return {
     markdown,
     options,
-    offsetOf: utf16Offsets(markdown),
+    offsetOf: utf16Offsets(markdown, escapes),
     render: (respell, escapeHtml) =>
       decoder.decode(
         renderToHtml(
@@ -772,11 +781,12 @@ interface Walk {
 const OFFSET_STEP = 256;
 
 /** UTF-16 offsets for the UTF-8 byte offsets in Words' `data-sourcepos`. */
-function utf16Offsets(source: string): (byte: number) => number {
-  if (!/[^\x00-\x7f]/.test(source)) return (byte) => byte;
+function utf16Offsets(source: string, escapes?: ReadonlySet<number>): (byte: number) => number {
+  if (!escapes && !/[^\x00-\x7f]/.test(source)) return (byte) => byte;
   const bytesAt = (index: number) => {
     const code = source.charCodeAt(index);
-    if (code < 0x80) return 1;
+    // An escaped underscore consumes two bytes in Words and one character in the source.
+    if (code < 0x80) return escapes?.has(index) ? 2 : 1;
     if (code < 0x800) return 2;
     return source.codePointAt(index)! >= 0x10000 ? 4 : 3;
   };
@@ -988,16 +998,52 @@ const link = (href: string, label: string, properties: Element["properties"] = {
   children: [{ type: "text", value: label }],
 });
 
-/** Links in text: absolute file paths (remarkLinkAbsoluteFilePaths), then a change request's references. */
 function linkText(value: string, walk: Walk): ElementContent[] | null {
-  let parts: ElementContent[] = [];
-  let threadOffset = 0;
-  for (const { index, href } of bareThreadLinkMatches(value)) {
-    if (index > threadOffset) parts.push(...filePathLinks(value.slice(threadOffset, index), walk));
-    parts.push(link(href, href));
-    threadOffset = index + href.length;
+  const links = bareThreadDeepLinkMatches(value);
+  if (value.includes(`${THREAD_LINK_PROTOCOL}://`)) {
+    for (const match of bareThreadLinkMatches(value)) {
+      links.push({ index: match.index, href: match[0] });
+    }
+    links.sort((left, right) => left.index - right.index);
   }
-  if (threadOffset < value.length) parts.push(...filePathLinks(value.slice(threadOffset), walk));
+  if (links.length === 0) return linkFilesAndReferences(value, walk);
+  const parts: ElementContent[] = [];
+  let offset = 0;
+  const appendText = (end: number) => {
+    if (end === offset) return;
+    const text = value.slice(offset, end);
+    const linked = linkFilesAndReferences(text, walk);
+    if (linked) parts.push(...linked);
+    else parts.push({ type: "text", value: text });
+  };
+  for (const { index, href } of links) {
+    appendText(index);
+    parts.push(link(href, href));
+    offset = index + href.length;
+  }
+  appendText(value.length);
+  return parts;
+}
+
+/** Links in text: absolute file paths (remarkLinkAbsoluteFilePaths), then a change request's references. */
+function linkFilesAndReferences(value: string, walk: Walk): ElementContent[] | null {
+  let parts: ElementContent[] = [];
+  let offset = 0;
+  const paths = walk.options.localFileLinks === false ? [] : absoluteFilePathMatches(value);
+  for (const { index, path, href, isDrivePath } of paths) {
+    if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
+    // A drive path links as a Markdown link to it does; ChatMarkdown keeps it text on a host
+    // that cannot open drive paths.
+    parts.push(
+      link(
+        isWindowsDrivePath(path) ? driveFileUrl(href) : href,
+        path,
+        isDrivePath ? { dataBareDrivePath: "" } : {},
+      ),
+    );
+    offset = index + path.length;
+  }
+  if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
   const autolinks = walk.options.extensions.changeRequest?.autolinks;
   if (autolinks) {
     parts = parts.flatMap((part) => {
@@ -1020,27 +1066,6 @@ function linkText(value: string, walk: Walk): ElementContent[] | null {
     });
   }
   return parts.length === 1 && parts[0]!.type === "text" ? null : parts;
-}
-
-function filePathLinks(value: string, walk: Walk): ElementContent[] {
-  const parts: ElementContent[] = [];
-  let offset = 0;
-  const paths = walk.options.localFileLinks === false ? [] : absoluteFilePathMatches(value);
-  for (const { index, path, href, isDrivePath } of paths) {
-    if (index > offset) parts.push({ type: "text", value: value.slice(offset, index) });
-    // A drive path links as a Markdown link to it does; ChatMarkdown keeps it text on a host
-    // that cannot open drive paths.
-    parts.push(
-      link(
-        isWindowsDrivePath(path) ? driveFileUrl(href) : href,
-        path,
-        isDrivePath ? { dataBareDrivePath: "" } : {},
-      ),
-    );
-    offset = index + path.length;
-  }
-  if (offset < value.length) parts.push({ type: "text", value: value.slice(offset) });
-  return parts;
 }
 
 // Copy untouched runs only when the next expansion arrives, so intervening edits stay visible.

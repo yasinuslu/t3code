@@ -20,6 +20,7 @@ import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
 
 interface PendingUserInputPanelProps {
+  embedded?: boolean;
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -34,6 +35,7 @@ interface PendingUserInputPanelProps {
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
+  embedded = false,
   pendingUserInputs,
   cwd,
   threadRef,
@@ -52,6 +54,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   return (
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
+      embedded={embedded}
       prompt={activePrompt}
       cwd={cwd}
       threadRef={threadRef}
@@ -67,6 +70,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
 });
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
+  embedded,
   prompt,
   cwd,
   threadRef,
@@ -78,6 +82,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onAdvance,
   onDismiss,
 }: {
+  embedded: boolean;
   prompt: PendingUserInput;
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -368,7 +373,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                           </span>
                         ) : null}
                       </div>
-                      {index < 9 ? (
+                      {/* Not `shortcutOptionCount`: it also drops to 0 while responding or under Settings, which would rewrap the rows. */}
+                      {index < 9 && !embedded ? (
                         <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
                           <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
                         </span>

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { bareThreadLinkMatches } from "./threadLinkMarkdown";
+import { bareThreadDeepLinkMatches } from "./threadLinkMarkdown";
 
-describe("bareThreadLinkMatches", () => {
+describe("bareThreadDeepLinkMatches", () => {
   it("finds bare thread links and leaves trailing punctuation out", () => {
     expect(
-      bareThreadLinkMatches(
+      bareThreadDeepLinkMatches(
         "See t3://thread/env-1/mcp:c1097b24. And t3code://threads/env-1/t-2, too",
       ),
     ).toEqual([
@@ -15,6 +15,6 @@ describe("bareThreadLinkMatches", () => {
   });
 
   it("ignores look-alikes", () => {
-    expect(bareThreadLinkMatches("t3://thread/env-1 only")).toEqual([]);
+    expect(bareThreadDeepLinkMatches("t3://thread/env-1 only")).toEqual([]);
   });
 });
