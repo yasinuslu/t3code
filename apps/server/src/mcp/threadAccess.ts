@@ -35,6 +35,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
 import { fencingLinkOrigin } from "./linkOrigin.ts";
+import * as ToolFailures from "./ToolFailures.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as ManagerScope from "./ManagerScope.ts";
 
@@ -223,7 +224,7 @@ export const loadCaller = Effect.fn("mcp.loadCaller")(function* () {
   }
   const caller = yield* threads
     .getThreadShell(scope.thread.threadId)
-    .pipe(Effect.mapError(unavailable));
+    .pipe(Effect.mapError(() => ToolFailures.atStage(unavailable(), "caller")));
   if (caller === null || caller.deletedAt !== null) {
     return yield* new OrchestratorMcpFailure({
       code: "thread_not_found",
