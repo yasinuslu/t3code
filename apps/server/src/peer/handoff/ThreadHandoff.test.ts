@@ -479,6 +479,7 @@ const makeLaptop = (
       sink: Context.get(core, EventSink.EventSinkV2),
       orchestrator: Context.get(core, Orchestrator.OrchestratorV2),
       threads: Context.get(core, ThreadManagement.ThreadManagementService),
+      settings: Context.get(linking, ServerSettings.ServerSettingsService),
       handoff: Context.get(here, ThreadHandoff.ThreadHandoff),
     };
   });
@@ -1059,6 +1060,75 @@ it.live.each([
       expect(firstTurn?.text).toContain(
         'the agent in T3 thread "thread:laptop-reviewer" on linked environment "environment-laptop" sent this message, not the user. You are running on "Box"',
       );
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("a moved thread names its senders, except those of another profile", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const { root, laptopRepo, boxRepo } = yield* makeRepos;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+      const otherRepo = path.join(root, "other");
+      const a = yield* makeLaptop(laptopRepo, turns, undefined, undefined, undefined, [
+        projectAt("project:laptop", laptopRepo),
+        projectAt("project:other", otherRepo),
+      ]);
+      yield* a.settings.updateSettings({
+        projectProfiles: { [laptopRepo]: "one", [otherRepo]: "two" },
+      });
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedThread(a, laptopRepo);
+      const senders = ["project:laptop", "project:other"].map((project) => ({
+        projectId: ProjectId.make(project),
+        id: ThreadId.make(`thread:sender:${project}`),
+      }));
+      yield* Effect.forEach(senders, ({ projectId, id }) =>
+        a.orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`command:create:${id}`),
+          threadId: id,
+          projectId,
+          title: `Title in ${projectId}`,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        }),
+      );
+      const seeded = yield* a.orchestrator.getThreadProjection(threadId);
+      const asked = seeded.turnItems.find((item) => item.type === "user_message")!;
+      const lastOrdinal = Math.max(...seeded.turnItems.map((item) => item.ordinal));
+      const now = yield* DateTime.now;
+      yield* a.sink.write({
+        events: senders.map(({ id }, index) => ({
+          type: "turn-item.updated" as const,
+          id: EventId.make(`event:${id}`),
+          threadId,
+          occurredAt: now,
+          payload: {
+            ...asked,
+            createdBy: "agent" as const,
+            senderThreadId: id,
+            text: `from ${id}`,
+            id: TurnItemId.make(`turn-item:${id}`),
+            messageId: MessageId.make(`message:${id}`),
+            ordinal: lastOrdinal + index + 1,
+          },
+        })),
+      });
+
+      const moved = yield* a.handoff.start({ threadId, environmentId: box.environmentId });
+      if (moved.state !== "departed") return yield* Effect.die("the thread did not move");
+      const { messages } = yield* idle(b.orchestrator, moved.threadId);
+      const titleFrom = (id: ThreadId) =>
+        messages.find(({ linkedSender }) => linkedSender?.threadId === id)?.linkedSender?.title;
+      expect(senders.map(({ id }) => titleFrom(id))).toEqual(["Title in project:laptop", ""]);
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );

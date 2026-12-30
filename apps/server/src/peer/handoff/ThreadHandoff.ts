@@ -6,7 +6,7 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
+import { COMMON_PROFILE, repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import {
   isCompactionCommandMessage,
   isMovedThreadId,
@@ -56,6 +56,8 @@ import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../../serverActivation.ts";
+import * as ServerSettings from "../../serverSettings.ts";
+import * as ProfileVisibility from "../../workspace/ProfileVisibility.ts";
 import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import { projectFolders } from "../../workspace/WorkspaceFolders.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
@@ -260,6 +262,13 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
+  // ProfileVisibility reads settings only when present: require them, or overrides are lost.
+  const profileVisibility = yield* ProfileVisibility.make.pipe(
+    Effect.provideService(
+      ServerSettings.ServerSettingsService,
+      yield* ServerSettings.ServerSettingsService,
+    ),
+  );
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
   );
@@ -539,8 +548,33 @@ const make = Effect.gen(function* () {
     return reportMessages(summary, [...sections, ...missing, ...inventory]);
   };
 
+  /** Another profile's title must not leave with a thread: the destination shows it as is. */
+  const senderTitle = Effect.fnUntraced(function* (senderId: ThreadId, movingId: ThreadId) {
+    const profileOf = (id: ThreadId) =>
+      threads.getThreadShell(id).pipe(
+        Effect.flatMap(Effect.fromNullishOr),
+        Effect.bindTo("shell"),
+        Effect.bind("project", ({ shell }) =>
+          projects
+            .getById(shell.projectId, { includeDeleted: true })
+            .pipe(Effect.flatMap(Effect.fromOption)),
+        ),
+        Effect.bind("profiles", ({ project }) => profileVisibility.profilesOf([project])),
+        Effect.map(({ shell, project, profiles }) => ({
+          title: shell.title,
+          profile: profiles.get(project.id) ?? null,
+        })),
+      );
+    const sender = yield* profileOf(senderId);
+    const moving = yield* profileOf(movingId);
+    return ProfileVisibility.isProfileVisible(sender.profile, moving.profile ?? COMMON_PROFILE)
+      ? sender.title
+      : "";
+  });
+
   /** Who sent a prompt the user did not type, as `destination` can name them. */
   const senderFor = Effect.fnUntraced(function* (
+    movingId: ThreadId,
     item: Extract<OrchestrationV2TurnItem, { readonly type: "user_message" }>,
     destination: MoveDestination,
     titles: Map<ThreadId, string>,
@@ -552,10 +586,7 @@ const make = Effect.gen(function* () {
       let title = titles.get(senderThreadId);
       if (title === undefined) {
         // Only a label: clients show a generic name without it.
-        const shell = yield* threads
-          .getThreadShell(senderThreadId)
-          .pipe(Effect.orElseSucceed(() => null));
-        title = shell?.title ?? "";
+        title = yield* senderTitle(senderThreadId, movingId).pipe(Effect.orElseSucceed(() => ""));
         titles.set(senderThreadId, title);
       }
       from = { environmentId: hereId, threadId: senderThreadId, title };
@@ -596,7 +627,9 @@ const make = Effect.gen(function* () {
           continue;
         const context = item.type === "user_message" ? importableContext(item.context) : undefined;
         const sender =
-          item.type === "user_message" ? yield* senderFor(item, destination, titles) : undefined;
+          item.type === "user_message"
+            ? yield* senderFor(threadId, item, destination, titles)
+            : undefined;
         newestFirst.push({
           role: item.type === "user_message" ? ("user" as const) : ("assistant" as const),
           text: item.text.slice(0, 200_000),
