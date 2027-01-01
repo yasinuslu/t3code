@@ -9919,6 +9919,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           readonly parentNodeId: OrchestrationV2ExecutionNode["id"];
           readonly ordinal: number;
           readonly output: ClaudeNativeToolOutput;
+          readonly backgrounded?: boolean;
           readonly status: Extract<
             OrchestrationV2TurnItem["status"],
             "running" | "completed" | "failed" | "interrupted" | "cancelled"
@@ -10053,6 +10054,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   input: commandInputFromClaudeTool(input.toolName, input.toolInput),
                   ...commandDescription(nativeToolInput),
                   ...claudeSavedOutput(input.output),
+                  // Claude reports success without an exit code. A search can print
+                  // errors it found, even in a subagent's text-only result.
+                  ...(input.status === "completed" &&
+                  !input.backgrounded &&
+                  field(outputValue, "interrupted") !== true &&
+                  field(outputValue, "backgroundTaskId") === undefined
+                    ? { outputIndicatesFailure: false }
+                    : {}),
                   ...(outputText.length === 0 ? {} : { output: outputText }),
                   ...(backgroundTaskId === undefined ? {} : { backgroundTaskId }),
                   ...(exitCode === undefined ? {} : { exitCode }),
@@ -11910,6 +11919,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               parentNodeId: toolCall.parentNodeId,
               ordinal: toolCall.ordinal,
               output: input.output,
+              ...(toolCall.backgrounded && { backgrounded: true }),
               status:
                 toolNonExecutionKind === "cancelled" || toolNonExecutionKind === "interrupted"
                   ? toolNonExecutionKind
