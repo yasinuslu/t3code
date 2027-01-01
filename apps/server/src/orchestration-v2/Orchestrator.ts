@@ -12854,6 +12854,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const {
           settleOnMerge: _settleOnMerge,
           movedSubagentBranches: _movedSubagentBranches,
+          previewLinks: _previewLinks,
+          previewEnvironment: _previewEnvironment,
+          presentation: _presentation,
           ...rest
         } = sourceThread;
         sourceThread = {

@@ -10039,8 +10039,13 @@ describe("ClaudeAdapter rollback", () => {
     (scenario) =>
       Effect.gen(function* () {
         const h = yield* makeClaudeHarness();
+        let copies = 0;
         const side = yield* makeClaudeHarness({
-          query: { onForkSession: () => Effect.succeed({ sessionId: "forked-before-wake" }) },
+          // The SDK names every copy itself, and the harness writes each one to disk.
+          query: {
+            onForkSession: () =>
+              Effect.sync(() => ({ sessionId: `forked-before-wake-${(copies += 1)}` })),
+          },
         });
         const cursor = "00000000-0000-4000-8000-000000000647";
         yield* h.startTurn("Run the build in the background.");

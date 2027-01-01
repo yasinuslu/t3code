@@ -94,6 +94,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as AccountBalancer from "../provider/AccountBalancer.ts";
+import * as CodeProfiles from "../provider/CodeProfiles.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import { buildUnavailableProviderSnapshot } from "../provider/unavailableProviderSnapshot.ts";
@@ -2946,6 +2947,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           }
           const commands: Array<OrchestrationV2ServerCommand> = [];
           const balancedFor: Array<ProjectId> = [];
+          const otherProfileProjectId = ProjectId.make("project:other-profile");
           const task = makeSubagent({
             id: taskId,
             threadId: parentThreadId,
@@ -2981,6 +2983,17 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             assert.deepInclude(commands[1], { projectId: otherProjectId });
             // That project can sit in another code profile, so its accounts are the ones to pick from.
             assert.deepEqual(balancedFor, [projectId, otherProjectId]);
+            // Another code profile has accounts of its own, so a task never crosses into it.
+            const refused = yield* service
+              .delegateTask(scope, {
+                task: "Change the other profile.",
+                target: { projectId: otherProfileProjectId },
+                mode: "async",
+                clientRequestId: "other-profile",
+              })
+              .pipe(Effect.flip);
+            assert.include(refused.message, "belongs to code profile sn");
+            assert.lengthOf(commands, 2);
             assert.deepInclude((commands[1] as { workspaceStrategy?: object }).workspaceStrategy, {
               type: "worktree",
               baseRef: "main",
@@ -3025,7 +3038,14 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                   ProjectService.ProjectService.of({
                     ...real,
                     getById: (id) =>
-                      Effect.succeedSome(makeProject({ id, title: "parent", workspaceRoot })),
+                      Effect.succeedSome(
+                        makeProject({
+                          id,
+                          title: "parent",
+                          workspaceRoot:
+                            id === otherProfileProjectId ? "/code/sn/app" : workspaceRoot,
+                        }),
+                      ),
                   }),
                 wrapThreadLaunch: (real) =>
                   ThreadLaunchService.ThreadLaunchService.of({
@@ -3034,15 +3054,33 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                     childWorktreeRepositories: () => Effect.undefined,
                   }),
               }).pipe(
-                Layer.provide(
-                  Layer.mock(AccountBalancer.AccountBalancer)({
-                    chooseForLaunch: (launch) =>
-                      Effect.sync(() => {
-                        balancedFor.push(launch.projectId);
-                        return { modelSelection: launch.selection };
+                Layer.provide([
+                  Layer.effect(
+                    AccountBalancer.AccountBalancer,
+                    Effect.map(AccountBalancer.AccountBalancer, (real) =>
+                      AccountBalancer.AccountBalancer.of({
+                        ...real,
+                        chooseForLaunch: (launch) => {
+                          balancedFor.push(launch.projectId);
+                          return real.chooseForLaunch(launch);
+                        },
                       }),
-                  }),
-                ),
+                    ),
+                  ).pipe(Layer.provide(AccountBalancer.layerPassthrough)),
+                  Layer.effect(
+                    CodeProfiles.CodeProfiles,
+                    Effect.map(CodeProfiles.CodeProfiles, (real) =>
+                      CodeProfiles.CodeProfiles.of({
+                        ...real,
+                        resolve: (folder) =>
+                          Effect.succeed({
+                            name: folder.startsWith("/code/sn/") ? "sn" : "yu",
+                            claudeConfigDir: undefined,
+                          }),
+                      }),
+                    ),
+                  ).pipe(Layer.provide(CodeProfiles.layerEmpty)),
+                ]),
               ),
             ),
           );

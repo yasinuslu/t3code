@@ -1106,6 +1106,13 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
                 number: 1,
                 url: "https://github.com/acme/app/pull/1",
               },
+              previewLinks: [
+                {
+                  url: "https://preview.example.com",
+                  source: "agent",
+                  linkedAt: "2027-01-01T00:00:00.000Z",
+                },
+              ],
             },
           },
         ],
@@ -1153,6 +1160,7 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
         worktreePath: null,
         branchPullRequest: null,
       });
+      assert.isUndefined(child.previewLinks);
       assert.equal(child.lineage.parentThreadId, parentId);
       assert.isTrue(child.lineage.ownProject);
       const grandchild = yield* delegate(child.id, third, "cross-grandchild");

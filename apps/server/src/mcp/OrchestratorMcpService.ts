@@ -3875,6 +3875,19 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      if (otherProject !== undefined && !isRetryOfAcceptedDelegation) {
+        // Another profile has its own accounts, and windows locked to one could not show the other's half.
+        const [from, to] = yield* Effect.all([
+          threadProfile({ projectId: parent.thread.projectId, worktreePath: null }),
+          threadProfile({ projectId: otherProject.id, worktreePath: null }),
+        ]);
+        if (from.profile !== undefined && to.profile !== undefined && from.profile !== to.profile) {
+          return yield* failure(
+            "invalid_request",
+            `Project ${otherProject.id} belongs to code profile ${to.profile}, and this thread to ${from.profile}. A delegated task stays in its own profile.`,
+          );
+        }
+      }
       const target = yield* resolveTargetRechecking({
         parent,
         projectId: otherProject?.id,
