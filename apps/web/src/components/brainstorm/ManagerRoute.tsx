@@ -5,11 +5,13 @@
  * row), and while a manager is showing, switching the space or the machine
  * shows that one's manager instead. Mounted once in the app shell.
  */
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useLocation, useNavigate, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useIsManagerThread } from "../../brainstormStore";
-import { dispatchSnapShotComposerFocus } from "../../lib/desktopSnapShot";
+import { focusSnapShotComposer } from "../../lib/desktopSnapShot";
 import { returnFromManager } from "../../lib/goToManager";
 import { useManagerViewStore } from "../../managerViewStore";
 import { useThreadShell } from "../../state/entities";
@@ -36,12 +38,12 @@ async function threadViewRendered(threadId: string) {
   }
 }
 
-async function focusComposer() {
+async function focusComposer(manager: ScopedThreadRef) {
   // The thread view mounts over the next frames; focus once it has.
   await nextFrame();
-  dispatchSnapShotComposerFocus();
+  focusSnapShotComposer(manager);
   await nextFrame();
-  dispatchSnapShotComposerFocus();
+  focusSnapShotComposer(manager);
 }
 
 export function ManagerRoute() {
@@ -127,6 +129,7 @@ function ManagerFollower(props: { readonly currentKey: string | null }) {
         // Asking again while it shows keeps the way back to the page before it.
         returnTo: state.shown ? state.returnTo : { href },
       }));
+      const managerRef = scopeThreadRef(manager.environmentId, manager.threadId);
       if (props.currentKey !== key) {
         void navigate({
           to: "/$environmentId/$threadId",
@@ -134,9 +137,9 @@ function ManagerFollower(props: { readonly currentKey: string | null }) {
         })
           .then(() => threadViewRendered(manager.threadId))
           .catch(() => undefined)
-          .then(focusComposer);
+          .then(() => focusComposer(managerRef));
       } else {
-        void focusComposer();
+        void focusComposer(managerRef);
       }
       return;
     }
