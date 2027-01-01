@@ -1122,7 +1122,11 @@ function ThreadDetailBody(
   })();
   const showWorkingControl = floatingStatus !== null;
   const showFloatingStatus =
-    showWorkingControl || queuedCount > 0 || devicePreviewCount > 0 || browserTabCount > 0;
+    showWorkingControl ||
+    queuedCount > 0 ||
+    devicePreviewCount > 0 ||
+    browserTabCount > 0 ||
+    (props.selectedThread.previewLinks?.length ?? 0) > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   const rowsRef = selectedThreadFeed === undefined ? props.selectedThreadDetailRef : null;
   // A palette message result opens the thread at that message: earlier
