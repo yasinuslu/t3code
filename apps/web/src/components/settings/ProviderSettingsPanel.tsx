@@ -597,6 +597,7 @@ export function EnvironmentProviderSettings({
     ) => {
       const { patch, providerInstanceMutation } = planProviderInstanceUpdate({
         settings,
+        managedPolicy,
         providers: serverProviders,
         instanceId,
         previous,
