@@ -7,7 +7,7 @@ import {
   collectHttpQuotaSources,
   collectLimitSections,
   collectUnreadLimitProviders,
-  displayLimitWindows,
+  limitPageWindows,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
@@ -32,13 +32,14 @@ import { Text, View } from "nitro-ui-renderer";
 import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import type { UsageRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
-import { preferencesAtom } from "../../state/preferences.ts";
+import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { OpenLink } from "../../ui/OpenLink.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
+import { EllipsisMenu } from "../settings/EllipsisMenu.tsx";
 import {
   accountHue,
   emailInitials,
@@ -480,6 +481,11 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
 }) {
   const { pool, now, environmentIds, showEnvironments } = props;
   const { account } = pool;
+  const showOtherModels = useAtomValue(
+    preferencesAtom,
+    (preferences) => preferences.usageLimitsShowOtherModels,
+  );
+  const { windows, hasOtherModels } = limitPageWindows(pool, showOtherModels);
   const theme = useTheme();
   const colors = useProviderColors();
   const m = useMessages();
@@ -494,9 +500,18 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
       />
       {account.email ? <AccountChip email={account.email} /> : null}
       <CreditCount account={account} />
+      {hasOtherModels ? (
+        <View layout={{ marginTop: -12, marginBottom: -12, marginRight: -12 }}>
+          <EllipsisMenu
+            accessibilityTitle={m(msg("More actions"))}
+            items={[{ id: "other-models", title: m(msg("Other models")), on: showOtherModels }]}
+            onSelect={() => void savePreferences({ usageLimitsShowOtherModels: !showOtherModels })}
+          />
+        </View>
+      ) : null}
     </View>
   );
-  const rows = displayLimitWindows(pool).map((window) => ({
+  const rows = windows.map((window) => ({
     window,
     details: pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined,
   }));
@@ -705,7 +720,7 @@ export function useUsageLimitBlocks(props: {
           : m(msg("No provider on the selected environments reports subscription limits."));
       blocks.push({
         key: "limits:empty",
-        signature: `empty:${emptyText}`,
+        signature: `empty:${emptyText}:${theme.secondary}`,
         node: (
           <View layout={CARD_SLOT_LAYOUT}>
             <Text

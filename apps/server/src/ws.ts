@@ -152,6 +152,7 @@ import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
+import * as CaptainClaims from "./peer/CaptainClaims.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
 import * as DateTime from "effect/DateTime";
@@ -194,6 +195,7 @@ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as RuntimePolicy from "./orchestration-v2/RuntimePolicy.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
@@ -406,7 +408,7 @@ import { AgentFeedbackRequestError } from "@t3tools/contracts/agentFeedback";
 import { ComputerControlError } from "@t3tools/contracts/computer";
 import { ExternalBrowserHostNotConnectedError } from "@t3tools/contracts/externalBrowser";
 import type { HomeWidgetListResult } from "@t3tools/contracts/homeWidget";
-import { ThreadHandoffError } from "@t3tools/contracts/peerLink";
+import { CaptainLinkedThreadError, ThreadHandoffError } from "@t3tools/contracts/peerLink";
 import { SecretRequestError } from "@t3tools/contracts/secretRequest";
 import { SurfaceError } from "@t3tools/contracts/surface";
 import { ThreadPreviewEnvironmentError } from "@t3tools/contracts/threadPreviewEnvironment";
@@ -466,7 +468,10 @@ const withLateConfigDiscovery = <E, R>(
   environmentLabel: Effect.Effect<string>,
   scratchRoot: Effect.Effect<Option.Option<string>>,
   refusedUpdatesChanges: Stream.Stream<ReadonlyArray<ServerUpdateRefusal>>,
-  options?: { readonly discoveryDeltas?: boolean },
+  options?: {
+    readonly discoveryDeltas?: boolean;
+    readonly newProjectDestination?: (settings: ContractServerSettings) => string;
+  },
 ) => {
   const discoveryDeltas = options?.discoveryDeltas === true;
   // A settings change can rename the environment; its label rides along to the accumulator.
@@ -628,10 +633,17 @@ const withLateConfigDiscovery = <E, R>(
               settings,
               observability: { ...current.observability, ...telemetryStatus },
             };
-            if (event.label === current.environment.label) return [updated, [event.event]];
-            // Clients read the environment's label from snapshots, so a rename resends one.
+            const newProjectDestination =
+              options?.newProjectDestination?.(settings) ?? current.newProjectDestination;
+            if (
+              event.label === current.environment.label &&
+              newProjectDestination === current.newProjectDestination
+            )
+              return [updated, [event.event]];
+            // Clients read the label and the projects folder from snapshots, so a change resends one.
             const next = {
               ...updated,
+              ...(newProjectDestination === undefined ? {} : { newProjectDestination }),
               environment: { ...current.environment, label: event.label },
             };
             return [next, [{ version: 1, type: "snapshot", config: next }]];
@@ -918,7 +930,7 @@ const withCompactServerConfigStream = (options: {
               ? {}
               : { modelCapabilityProfiles: compactedProviders.modelCapabilityProfiles }),
           };
-          return [nextSettings, [{ version: 1, type: "compactSnapshot", config: compactConfig }]];
+          return [nextSettings, [{ ...event, type: "compactSnapshot", config: compactConfig }]];
         }
         case "keybindingsUpdated": {
           if (!options.keybindingsOverridesOnly) return [lastSentSettings, [event]];
@@ -1869,6 +1881,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       readonly requestCompletionMarker?: boolean;
       readonly omitIdleSubagents?: boolean;
       readonly omitOlderSettled?: boolean;
+      readonly omitOlderDelegatedTasks?: boolean;
       readonly compactShell?: boolean;
       readonly compactIds?: boolean;
       readonly acceptShellDeltas?: boolean;
@@ -1918,6 +1931,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         options: {
           omitIdleSubagents: input.omitIdleSubagents === true,
           omitOlderSettled: input.omitOlderSettled === true,
+          omitOlderDelegatedTasks: input.omitOlderDelegatedTasks === true,
         },
       });
       subagentThreadIds = forSubscriber.subagentThreadIds;
@@ -2411,6 +2425,13 @@ const makeProfileLockGuards = Effect.fn("ws.makeProfileLockGuards")(function* (
         () => new ThreadHandoffError({ reason: "not_found", message: "Thread not found." }),
       ),
     );
+  const requireCaptainVisible = (threadId: ThreadId) =>
+    requireThreadVisible(threadId).pipe(
+      Effect.tapError((error) => Effect.logDebug("Hid a captain from a linked move", error)),
+      Effect.mapError(
+        () => new CaptainLinkedThreadError({ reason: "refused", message: "Thread not found." }),
+      ),
+    );
   const requireMcpSignInThreadVisible = (input: { threadId: ThreadId; server: string }) =>
     requireThreadVisible(input.threadId).pipe(
       Effect.tapError((error) => Effect.logDebug("Hid a thread from an MCP sign-in", error)),
@@ -2479,6 +2500,7 @@ const makeProfileLockGuards = Effect.fn("ws.makeProfileLockGuards")(function* (
     scopePullRequestInput,
     requireThreadVisible,
     requireHandoffThreadVisible,
+    requireCaptainVisible,
     requireMcpSignInThreadVisible,
     filterThreadRows,
     filterSearchMatches,
@@ -2526,6 +2548,16 @@ export const layerServerConfigWsRpc = (options: {
       const secretResolver = yield* SecretResolver.SecretResolver;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const path = yield* Path.Path;
+      const home = yield* HostProcess.HomeDirectory;
+      // An unusable setting is shown as typed; creating a project then explains what is wrong.
+      const newProjectDestination = ({ addProjectBaseDirectory }: ContractServerSettings) =>
+        ManagedProjectFolders.resolveNamedProjectsRoot(
+          addProjectBaseDirectory,
+          managedFolders.namedProjectsRoot,
+          path,
+          home,
+        ) ?? addProjectBaseDirectory;
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const refusedUpdatesRef = yield* ServerSelfUpdate.RefusedUpdates;
@@ -2698,6 +2730,7 @@ export const layerServerConfigWsRpc = (options: {
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
           }),
           newProjectsRoot: managedFolders.namedProjectsRoot,
+          newProjectDestination: newProjectDestination(currentSettings),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -3097,14 +3130,25 @@ export const layerServerConfigWsRpc = (options: {
                 serverConfig.environment.capabilities.serverUpdateStaging === true
                   ? SubscriptionRef.changes(refusedUpdatesRef)
                   : Stream.empty,
-                { discoveryDeltas: input.discoveryDeltas === true },
+                { discoveryDeltas: input.discoveryDeltas === true, newProjectDestination },
               );
+              // A client that missed, or has other settings defaults, gets this server's digest
+              // to send next time. Other first connects skip the hash.
+              const configDigest =
+                input.knownConfigDigest !== undefined ||
+                (input.sparseSettings === true && !sparseSettings)
+                  ? serverConfigSnapshotDigest(initialConfig)
+                  : undefined;
               const knownConfigMatched =
-                input.knownConfigDigest !== undefined &&
-                input.knownConfigDigest === serverConfigSnapshotDigest(initialConfig);
+                configDigest !== undefined && input.knownConfigDigest === configDigest;
               const initialEvent: ServerConfigStreamEvent = knownConfigMatched
                 ? serverConfigSnapshotUnchangedEvent(initialConfig)
-                : { version: 1 as const, type: "snapshot" as const, config: initialConfig };
+                : {
+                    version: 1 as const,
+                    type: "snapshot" as const,
+                    config: initialConfig,
+                    ...(configDigest === undefined ? {} : { configDigest }),
+                  };
               const events = Stream.concat(
                 rpcInitialItems([initialEvent]),
                 input.providerStatusDeltas === true || input.checkStampDeltas === true
@@ -3439,7 +3483,7 @@ export const layerOrchestrationReadWsRpc = (profileLock: string | null = null) =
           Stream.unwrap(
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(requireThreadVisible(input.threadId)),
-              Effect.andThen(threadViewers.view(input.threadId)),
+              Effect.andThen(input.background ? Effect.void : threadViewers.view(input.threadId)),
               Effect.andThen(subscribeOrchestrationV2Thread(input, providers.preloadAdapter)),
             ),
           ),
@@ -3697,12 +3741,14 @@ const layerWsRpc = (
           scopePullRequestInput,
           requireThreadVisible,
           requireHandoffThreadVisible,
+          requireCaptainVisible,
           requireMcpSignInThreadVisible,
           filterThreadRows,
           filterSearchMatches,
         } = yield* makeProfileLockGuards(profileLock);
 
         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const contextBreakdownRequests = yield* ContextBreakdownRequests.ContextBreakdownRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
@@ -3806,6 +3852,7 @@ const layerWsRpc = (
         const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
         const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
         const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+        const captainClaims = yield* CaptainClaims.CaptainClaims;
         const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
@@ -4187,6 +4234,7 @@ const layerWsRpc = (
                         workspaceStrategy,
                         ...(input.group === undefined ? {} : { group: input.group }),
                         ...(input.cleanContext === true ? { cleanContext: true } : {}),
+                        ...(input.captain === true ? { captain: true } : {}),
                         ...(input.initialMessage === undefined
                           ? {}
                           : {
@@ -4597,17 +4645,29 @@ const layerWsRpc = (
                     cause: "No provider session has run in this thread yet.",
                   });
                 }
-                const runtime = Option.getOrNull(yield* providerSessionsV2.get(providerSessionId));
-                if (runtime === null) {
+                // The thread may have switched accounts since its last turn.
+                const modelSelection = {
+                  ...projection.thread.modelSelection,
+                  instanceId: providerThread.providerInstanceId,
+                };
+                // Idle release and restarts end the process; Codex can upload without a new turn.
+                const runtime =
+                  providerThread.driver === ProviderDriverKind.make("codex")
+                    ? yield* providerSessionsV2.getOrReopen({
+                        threadId: input.threadId,
+                        providerSessionId,
+                        modelSelection,
+                        runtimePolicy: runtimePolicy.resolve({
+                          thread: projection.thread,
+                          modelSelection,
+                        }),
+                        expectedDriver: providerThread.driver,
+                      })
+                    : null;
+                if (runtime?.uploadFeedback === undefined) {
                   return yield* new ProviderUploadFeedbackError({
                     threadId: input.threadId,
-                    cause: "The provider session is no longer running. Send a message first.",
-                  });
-                }
-                if (runtime.uploadFeedback === undefined) {
-                  return yield* new ProviderUploadFeedbackError({
-                    threadId: input.threadId,
-                    cause: `Provider '${runtime.driver}' does not support feedback uploads.`,
+                    cause: `Provider '${providerThread.driver}' does not support feedback uploads.`,
                   });
                 }
                 return yield* runtime.uploadFeedback({
@@ -4617,6 +4677,7 @@ const layerWsRpc = (
               },
               (effect, input) =>
                 effect.pipe(
+                  Effect.scoped,
                   Effect.mapError((cause) =>
                     isProviderUploadFeedbackError(cause)
                       ? cause
@@ -4779,6 +4840,13 @@ const layerWsRpc = (
               Effect.andThen(requireHandoffThreadVisible(threadId)),
               Effect.andThen(threadHandoff.adopt(threadId)),
               Effect.as({}),
+            ),
+          [WS_METHODS.captainsMoveLinkedThread]: (input) =>
+            Effect.annotateCurrentSpan({
+              "orchestration_v2.thread_id": input.captainThreadId,
+            }).pipe(
+              Effect.andThen(requireCaptainVisible(input.captainThreadId)),
+              Effect.andThen(captainClaims.move(input)),
             ),
           [WS_METHODS.threadHandoffCancel]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
@@ -5791,6 +5859,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const captainClaims = yield* CaptainClaims.CaptainClaims;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5852,6 +5921,7 @@ export const layer = Layer.unwrap(
                 Layer.mergeAll(
                   Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing),
                   Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff),
+                  Layer.succeed(CaptainClaims.CaptainClaims, captainClaims),
                 ),
               ),
               Layer.provide(

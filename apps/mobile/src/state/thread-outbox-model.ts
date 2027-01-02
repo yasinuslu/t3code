@@ -61,6 +61,7 @@ const QueuedThreadCreationSchema = Schema.Struct({
   repositories: Schema.optional(Schema.Array(Schema.String)),
   startsFromRepositoryDefaults: Schema.optional(Schema.Boolean),
   cleanContext: Schema.optional(Schema.Boolean),
+  captain: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
 });
 
@@ -103,6 +104,8 @@ export interface QueuedThreadCreation {
   readonly startsFromRepositoryDefaults?: boolean;
   /** Starts without the user's instructions, memory, hooks, skills and plugins. */
   readonly cleanContext?: boolean;
+  /** The thread starts as a captain. */
+  readonly captain?: boolean;
   /** The group the new thread joins, as the draft stored it. */
   readonly group?: ThreadGroup;
 }

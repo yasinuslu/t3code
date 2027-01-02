@@ -34,6 +34,8 @@ export interface SourceControlMediaRequest {
   readonly repository?: string;
   /** Workspace path the media request belongs to, for per-profile credentials. */
   readonly cwd?: string;
+  /** The host of the change request the media is in, when `mediaUrl` claimed it as a known host. */
+  readonly host?: string;
 }
 
 /** The server side of a definition's `credentials.appSignIn`. */

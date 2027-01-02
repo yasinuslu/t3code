@@ -903,6 +903,9 @@ export function NewTaskFlowProvider(
           : {}),
         ...(mode === "worktree" ? worktreeCreation(workspaceSelection.repositories) : {}),
         ...(draft.cleanContext ? { cleanContext: true } : {}),
+        ...(draft.captain && selectedEnvironmentServerConfig?.settings.captainsEnabled
+          ? { captain: true }
+          : {}),
         ...(draft.group ? { group: draft.group } : {}),
       },
       sourceDraftKey: selectedProjectDraftKey,
