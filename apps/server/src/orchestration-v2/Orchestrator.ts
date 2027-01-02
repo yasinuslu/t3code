@@ -189,7 +189,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProjectStore from "./ProjectStore.ts";
-import { CodeProfiles } from "../provider/CodeProfiles.ts";
+import { captainProfileRefusal, CodeProfiles, ownProfileOf } from "../provider/CodeProfiles.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { openQuestionsText, remoteQuestionMessagePrefix } from "../peer/remoteQuestion.ts";
 import {
@@ -2754,6 +2754,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
     return queue.slice(1);
+  });
+
+  /** The code profile of a thread's worktree, or of its project root without one. */
+  const threadCodeProfile = Effect.fn("orchestrationV2.threadCodeProfile")(function* (
+    thread: Pick<OrchestrationV2AppThread, "projectId" | "worktreePath">,
+  ) {
+    const folder =
+      thread.worktreePath ??
+      Option.getOrUndefined(yield* projects.get(thread.projectId))?.workspaceRoot;
+    return folder === undefined ? undefined : yield* ownProfileOf(codeProfiles, folder);
   });
 
   /** What a move to another project cascades to. The threads a captain runs are on their own. */
@@ -6835,6 +6845,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ))
       ) {
         return yield* reject(`The destination directory is unavailable: ${cwd}`);
+      }
+      // The threads a captain runs stay behind, so it cannot leave their profile with them.
+      if (
+        thread.captain != null &&
+        (yield* threadCodeProfile(thread).pipe(mapDispatchError(command))) !==
+          (yield* ownProfileOf(codeProfiles, cwd)) &&
+        ((thread.linkedThreads?.length ?? 0) > 0 ||
+          (yield* projectionStore
+            .listLiveNestedThreads(thread.id)
+            .pipe(mapDispatchError(command))).some(
+            (child) => child.parentThreadId === thread.id && !child.sideChat,
+          ))
+      ) {
+        return yield* reject(
+          "This captain runs threads, and the destination belongs to another profile. Remove its threads first.",
+        );
       }
       workspaceChanged =
         command.projectId !== thread.projectId || command.worktreePath !== thread.worktreePath;
@@ -14242,7 +14268,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       thread.deletedAt !== null
         ? "The thread is deleted."
         : captain !== null
-          ? refuseTakeover(thread)
+          ? (refuseTakeover(thread) ??
+            captainProfileRefusal(
+              captain.profile,
+              yield* threadCodeProfile(thread).pipe(mapDispatchError(command)),
+            ))
           : thread.delegatedFrom?.claimId !== claimId
             ? "Another captain runs this thread now."
             : undefined;
@@ -14261,7 +14291,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? withoutCaptain(thread, now)
           : {
               ...thread,
-              delegatedFrom: { ...captain, claimId },
+              delegatedFrom: {
+                environmentId: captain.environmentId,
+                threadId: captain.threadId,
+                title: captain.title,
+                claimId,
+              },
               takenOver: { at: DateTime.formatIso(now), lineage: thread.lineage },
             },
       nestedIds: [],
@@ -14379,17 +14414,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return dropped;
   });
 
-  /** The code profile of a thread's worktree, or of its project root without one. */
-  const threadCodeProfile = Effect.fn("orchestrationV2.threadCodeProfile")(function* (
-    thread: Pick<OrchestrationV2AppThread, "projectId" | "worktreePath">,
-  ) {
-    if (codeProfiles === undefined) return undefined;
-    const folder =
-      thread.worktreePath ??
-      Option.getOrUndefined(yield* projects.get(thread.projectId))?.workspaceRoot;
-    return folder === undefined ? undefined : (yield* codeProfiles.resolve(folder))?.name;
-  });
-
   /** `nestedIds` are the threads that work for this one, read under their locks. */
   const dispatchThreadCaptainAssign = Effect.fn("orchestrationV2.dispatch.threadCaptainAssign")(
     function* (
@@ -14469,16 +14493,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       const refused = refuseTakeover(thread);
       if (refused !== undefined) return yield* refuse(refused);
-      // A captain reads its threads' results with its own profile's account.
-      const [captainProfile, profile] = yield* Effect.all([
-        threadCodeProfile(captain),
-        threadCodeProfile(thread),
-      ]).pipe(mapDispatchError(command));
-      if (captainProfile !== undefined && profile !== undefined && captainProfile !== profile) {
-        return yield* refuse(
-          `The captain works in the ${captainProfile} profile and this thread in ${profile}. A captain keeps to its own profile.`,
-        );
-      }
+      const otherProfile = captainProfileRefusal(
+        yield* threadCodeProfile(captain).pipe(mapDispatchError(command)),
+        yield* threadCodeProfile(thread).pipe(mapDispatchError(command)),
+      );
+      if (otherProfile !== undefined) return yield* refuse(otherProfile);
       const child: OrchestrationV2AppThread = {
         ...thread,
         lineage: {

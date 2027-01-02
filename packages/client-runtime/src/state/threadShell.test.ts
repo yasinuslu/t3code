@@ -549,7 +549,7 @@ describe("v2 thread shell lists", () => {
         },
         pendingRuntimeRequest: request,
       });
-      const ask = (id: string, kind: "user_input" | "command") => ({
+      const ask = (id: string, kind: "user_input" | "command" | "permission") => ({
         id: RuntimeRequestId.make(id),
         kind,
         createdAt: v2Now,
@@ -631,6 +631,11 @@ describe("v2 thread shell lists", () => {
 
       // The summary names one request. A newer one must not hide a thread the user already sees,
       // even while the captain could still answer it.
+      const computer = worker("computer", { ...ask("c", "permission"), userOnly: true });
+      show({ ...captain, ...running }, computer);
+      load("computer");
+      expect(shown()).toContain("computer action");
+
       const early = (id: string, kind: "user_input" | "command") =>
         worker("early", { ...ask(id, kind), createdAt: DateTime.nowUnsafe() });
       show({ ...captain, ...running }, early("first", "user_input"));

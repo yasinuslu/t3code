@@ -4689,7 +4689,12 @@ const OrchestrationV2InternalCommand = Schema.Union([
     threadId: ThreadId,
     claimId: TrimmedNonEmptyString,
     captain: Schema.NullOr(
-      Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId, title: Schema.String }),
+      Schema.Struct({
+        environmentId: EnvironmentId,
+        threadId: ThreadId,
+        title: Schema.String,
+        profile: Schema.optional(Schema.String),
+      }),
     ),
   }),
   /** The captain's half: records a thread it took over in a linked environment, or its loss. */

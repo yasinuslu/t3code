@@ -1616,7 +1616,7 @@ function OpenCommandPaletteDialog(props: {
             activeThread: activeThread ?? undefined,
             defaultProjectRef,
             handleNewThread: (ref) =>
-              handleNewThread(readNewThreadProjectRef(ref), { cleanContext: true }),
+              handleNewThread(readNewThreadProjectRef(ref), { cleanContext: true, captain: false }),
           });
         },
       });
@@ -1642,7 +1642,10 @@ function OpenCommandPaletteDialog(props: {
         searchTitle: gt`New captain in ${{ project: activeProjectTitle }}`,
         icon: <ShipWheelIcon className={ITEM_ICON_CLASS} />,
         run: async () => {
-          await handleNewThread(readNewThreadProjectRef(contextualProjectRef), { captain: true });
+          await handleNewThread(readNewThreadProjectRef(contextualProjectRef), {
+            captain: true,
+            cleanContext: false,
+          });
         },
       });
     }

@@ -20,6 +20,7 @@ import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -61,15 +62,12 @@ const modelSelection = { instanceId, model: "gpt-5.4" };
 const captainId = ThreadId.make("thread:captain");
 const loginId = ThreadId.make("thread:login");
 
-/** `/code/<profile>/…` is a code profile; the seeded projects sit outside them. */
+/** `…/code/<profile>/…` is a code profile; the seeded projects sit outside them. */
 const layerProfiles = Layer.succeed(
   CodeProfiles,
   CodeProfiles.of({
-    resolve: (folder) => {
-      const name = /^\/code\/([^/]+)\//.exec(folder)?.[1];
-      return Effect.succeed(name === undefined ? undefined : { name, claudeConfigDir: undefined });
-    },
-    profileOf: () => Effect.undefined,
+    resolve: () => Effect.undefined,
+    profileOf: (folder) => Effect.succeed(/\/code\/([^/]+)\//.exec(folder)?.[1]),
     list: Effect.succeed([]),
     claudeConfigDirs: Effect.succeed([]),
   }),
@@ -634,12 +632,76 @@ live(
       });
 
     const refused = yield* take(other).pipe(Effect.flip);
-    assert.include(String(refused.cause), "keeps to its own profile");
+    assert.include(String(refused.cause), "only its own profile's threads");
     assert.isNull((yield* machine.read(other)).lineage.parentThreadId);
 
     yield* take(own);
     yield* take(loginId);
     assert.strictEqual((yield* machine.read(own)).lineage.parentThreadId, captain);
     assert.strictEqual((yield* machine.read(loginId)).lineage.parentThreadId, captain);
+
+    // Its threads stay behind, so it cannot move to another profile with them.
+    const folders = yield* FileSystem.FileSystem.pipe(Effect.provide(NodeServices.layer));
+    const root = yield* folders.makeTempDirectoryScoped({ prefix: "t3-captain-move-" });
+    const sql = Context.get(machine.kept.database, SqlClient.SqlClient);
+    yield* sql`INSERT INTO projection_projects (
+        project_id, title, has_custom_title, workspace_root, default_thread_env_mode, auto_pull,
+        scripts_json, tracked_folders_json, created_at, updated_at
+      ) VALUES (
+        ${(yield* machine.read(captain)).projectId}, 'App', 0, ${root}, 'local', 0,
+        '[]', '[]', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'
+      )`;
+    const moveTo = Effect.fnUntraced(function* (profile: string) {
+      const worktreePath = `${root}/code/${profile}/app`;
+      yield* folders.makeDirectory(worktreePath, { recursive: true });
+      const { projectId, worktreePath: expectedWorktreePath } = yield* machine.read(captain);
+      return yield* machine.threads.dispatch({
+        type: "thread.workspace.move",
+        commandId: CommandId.make(`command:move:${profile}`),
+        threadId: captain,
+        expectedProjectId: projectId,
+        expectedWorktreePath,
+        projectId,
+        worktreePath,
+      });
+    });
+    const stuck = yield* moveTo("sn").pipe(Effect.flip);
+    assert.include(String(stuck.cause), "Remove its threads first");
+    yield* moveTo("yu");
+
+    const common = ThreadId.make("thread:common-captain");
+    yield* machine.addThread(common, true);
+    const mixed = yield* machine.threads
+      .dispatch({
+        type: "thread.captain.assign",
+        commandId: CommandId.make("command:take:common"),
+        threadId: other,
+        captainThreadId: common,
+      })
+      .pipe(Effect.flip);
+    assert.include(String(mixed.cause), "only its own profile's threads");
+  }),
+);
+
+live(
+  "a linked machine keeps its profiles' threads from another profile's captain",
+  Effect.gen(function* () {
+    const { here, there } = yield* setup();
+    const captain = ThreadId.make("thread:yu-captain");
+    yield* here.addThread(captain, true, "/code/yu/app");
+    const take = Effect.fnUntraced(function* (profile: string) {
+      const threadId = ThreadId.make(`thread:${profile}-there`);
+      yield* there.addThread(threadId, undefined, `/code/${profile}/app`);
+      return yield* here.claims.move({
+        captainThreadId: captain,
+        environmentId: box.environmentId,
+        threadId,
+        move: "take",
+      });
+    });
+    const refused = yield* take("sn").pipe(Effect.flip);
+    assert.include(refused.message, "only its own profile's threads");
+    assert.isEmpty((yield* here.read(captain)).linkedThreads ?? []);
+    assert.deepEqual(yield* take("yu"), { settled: true });
   }),
 );

@@ -1079,7 +1079,13 @@ export const OrchestratorMcpCaptainClaimInput = Schema.Struct({
   claimId: TrimmedNonEmptyString,
   /** The captain to hand the thread to. Absent: release it. */
   captain: Schema.optional(
-    Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId, title: Schema.String }),
+    Schema.Struct({
+      environmentId: EnvironmentId,
+      threadId: ThreadId,
+      title: Schema.String,
+      /** The captain's code profile. Absent: it has none, or its version does not say. */
+      profile: Schema.optional(Schema.String),
+    }),
   ),
 });
 export type OrchestratorMcpCaptainClaimInput = typeof OrchestratorMcpCaptainClaimInput.Type;

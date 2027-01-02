@@ -32,8 +32,10 @@ import {
 } from "../mcp/threadAccess.ts";
 import { isCaptainHere, readRunsForCaptain } from "../orchestration-v2/captain.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
+import { CodeProfiles, ownProfileOf } from "../provider/CodeProfiles.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
@@ -91,6 +93,8 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const projects = yield* ProjectStore.ProjectStoreV2;
+  const codeProfiles = Option.getOrUndefined(yield* Effect.serviceOption(CodeProfiles));
   const random = yield* SecureRandom.SecureRandom;
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
@@ -206,13 +210,25 @@ const make = Effect.gen(function* () {
   }: Parameters<CaptainClaims["Service"]["move"]>[0]) {
     const captain = yield* readCaptain(captainThreadId);
     const { label } = yield* checkLink(environmentId);
+    const folder =
+      captain.worktreePath ??
+      (yield* projects.get(captain.projectId).pipe(
+        Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot),
+        Effect.mapError((cause) => moveError("refused", "The captain was not found.", cause)),
+      ));
+    const profile = folder === undefined ? undefined : yield* ownProfileOf(codeProfiles, folder);
     const claimId = yield* random.uuidV4();
     yield* Effect.gen(function* () {
       const { taken } = yield* forwarding
         .call(scope, RemoteCaptainClaimTool, environmentId, {
           threadId,
           claimId,
-          captain: { environmentId: hereId, threadId: captain.id, title: captain.title },
+          captain: {
+            environmentId: hereId,
+            threadId: captain.id,
+            title: captain.title,
+            ...(profile === undefined ? {} : { profile }),
+          },
         })
         .pipe(Effect.mapError(remoteMoveError));
       if (taken === undefined) {
@@ -333,4 +349,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(CaptainClaims, make);
+export const layer = Layer.effect(CaptainClaims, make).pipe(Layer.provide(ProjectStore.layer));

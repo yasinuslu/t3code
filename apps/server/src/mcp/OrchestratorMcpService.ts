@@ -3925,10 +3925,12 @@ const make = Effect.gen(function* () {
           threadProfile({ projectId: parent.thread.projectId, worktreePath: null }),
           threadProfile({ projectId: otherProject.id, worktreePath: null }),
         ]);
-        if (from.profile !== undefined && to.profile !== undefined && from.profile !== to.profile) {
+        // A captain outside every profile would mix the results of several.
+        const mixes = from.profile !== undefined || parent.thread.captain != null;
+        if (mixes && to.profile !== undefined && from.profile !== to.profile) {
           return yield* failure(
             "invalid_request",
-            `Project ${otherProject.id} belongs to code profile ${to.profile}, and this thread to ${from.profile}. A delegated task stays in its own profile.`,
+            `Project ${otherProject.id} belongs to code profile ${to.profile}, and this thread to ${from.profile ?? "none"}. A delegated task stays in its own profile.`,
           );
         }
       }

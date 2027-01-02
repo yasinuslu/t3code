@@ -14,6 +14,7 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveMainCheckoutRoot } from "./Drivers/ClaudeConfigDirCommand.ts";
+import { COMMON_PROFILE } from "@t3tools/contracts/environment";
 import { isForkFeatureOn } from "@t3tools/contracts/forkFeatures";
 import type { CodeProfile } from "@t3tools/contracts/settings";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -209,6 +210,26 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(CodeProfiles, make);
+
+/** The one profile a folder's work belongs to; none for common and unassigned folders. */
+export const ownProfileOf = (codeProfiles: CodeProfiles["Service"] | undefined, folder: string) =>
+  codeProfiles === undefined
+    ? Effect.undefined
+    : codeProfiles
+        .profileOf(folder)
+        .pipe(Effect.map((profile) => (profile === COMMON_PROFILE ? undefined : profile)));
+
+/**
+ * Why a captain may not run a thread. It reads the thread's results with its own account, so it
+ * runs its own profile's threads and the common ones; a common captain runs no profile's.
+ */
+export const captainProfileRefusal = (
+  captainProfile: string | undefined,
+  threadProfile: string | undefined,
+): string | undefined =>
+  threadProfile === undefined || threadProfile === captainProfile
+    ? undefined
+    : `This thread belongs to the ${threadProfile} profile and the captain to ${captainProfile ?? "none"}. A captain runs only its own profile's threads.`;
 
 /**
  * Resolves `folder` to a configured code profile entry (including `root`): a

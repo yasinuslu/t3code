@@ -3442,6 +3442,7 @@ export function makeClaudeQueryOptions(input: {
           agentFeedback,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
           pullRequestLinking: input.captain !== true,
+          includeElements: input.captain !== true,
         }) +
           (input.captain ? "" : CLAUDE_BACKGROUND_MOVE_INSTRUCTIONS) +
           (input.captain || input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined

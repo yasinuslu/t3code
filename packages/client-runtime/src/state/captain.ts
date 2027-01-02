@@ -637,6 +637,12 @@ export function createCaptainRequestAtoms(input: {
         // A detail that reloads must not take the card away.
         if (pending === null) return previous.filter((request) => request.thread.id === thread.id);
         const wait = thread.source.pendingBackgroundTasks?.find((task) => task.needsUserAction);
+        // A Computer Use approval is answered in the thread, so its card sends the user there.
+        const ask = thread.source.pendingRuntimeRequest;
+        if (requests.length === 0 && ask?.kind === "permission" && ask.userOnly === true) {
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- the feature's name
+          return [{ kind: "action", ...of(ask.id), text: "Computer Use" }];
+        }
         if (requests.length > 0 || wait === undefined) return requests;
         // The agent's last words say what it waits for; its shell leaves them out.
         const said = structure?.turnItems.findLast((item) => item.type === "assistant_message");
