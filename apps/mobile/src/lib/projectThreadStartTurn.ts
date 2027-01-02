@@ -37,6 +37,7 @@ export interface ProjectThreadStartTurnSpec {
   readonly worktreeRepositories?: ReadonlyArray<string>;
   /** Starts without the user's instructions, memory, hooks, skills and plugins. */
   readonly cleanContext?: boolean;
+  readonly captain?: boolean;
   /** The group the new thread starts in. */
   readonly group?: ThreadGroup;
 }
@@ -76,6 +77,7 @@ export function buildProjectThreadStartTurnInput(
         worktreePath: isWorktree ? null : spec.worktreePath,
         createdAt: spec.createdAt,
         ...(spec.cleanContext ? { cleanContext: true } : {}),
+        ...(spec.captain ? { captain: true } : {}),
         ...(spec.group ? { group: spec.group } : {}),
       },
       ...(isWorktree

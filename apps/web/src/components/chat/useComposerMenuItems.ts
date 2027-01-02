@@ -74,6 +74,7 @@ const COMPOSER_APP_IDLE_LIMIT = 4;
 const COMPOSER_APP_PREFIX_RE = /^apps?(?::|\s|$)(.*)$/i;
 const KNOWN_BROWSER_APP_RE =
   /\b(?:google\s*chrome|chromium|arc|brave|microsoft\s*edge|vivaldi|opera|dia|firefox|zen\s*browser|safari)\b/i;
+const CAPTAIN_COMMAND_DESCRIPTION = msg("Make this thread a captain that runs other threads");
 const WRAPPED_COMMAND_DESCRIPTION = msg("Open your T3 Code Wrapped 2026");
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
@@ -91,6 +92,7 @@ export function useComposerMenuItems({
   sideChatAvailable,
   sideChatDisabledReason,
   freshSessionAvailable,
+  captainAvailable,
   forkAvailable,
   secretAvailable,
   compactSlashCommandAvailable,
@@ -114,6 +116,7 @@ export function useComposerMenuItems({
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
   readonly freshSessionAvailable: boolean;
+  readonly captainAvailable: boolean;
   readonly forkAvailable: boolean;
   readonly secretAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
@@ -452,6 +455,17 @@ export function useComposerMenuItems({
                 command: "clear",
                 label: "/clear",
                 description: messages(CLEAR_COMMAND_DESCRIPTION),
+              },
+            ] as const)
+          : []),
+        ...(captainAvailable
+          ? ([
+              {
+                id: "slash:captain",
+                type: "slash-command",
+                command: "captain",
+                label: "/captain",
+                description: messages(CAPTAIN_COMMAND_DESCRIPTION),
               },
             ] as const)
           : []),
