@@ -333,7 +333,7 @@ import {
   type ThreadHistoryAutoLoadViewport,
   type ThreadHistoryGapSeam,
 } from "@t3tools/client-runtime/state/threads";
-import type { ThreadContentPresentation } from "./threadContentPresentation";
+import type { ThreadContentPresentation } from "@t3tools/client-runtime/thread-connection-status";
 import {
   resolveThreadFeedReflowAnchor,
   type ThreadFeedReflowAnchor,
@@ -3480,7 +3480,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   if (!hasReviewComment) {
     return (
       <SelectableMarkdownText
-        markdown={withLiteralBareMarkers(text)}
+        markdown={withLiteralBareMarkers(text, true)}
         userMessage
         contextClipboardFragment={contextClipboardFragment}
         skills={props.skills}
@@ -3514,7 +3514,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
         return (
           <SelectableMarkdownText
             key={segment.id}
-            markdown={withLiteralBareMarkers(text)}
+            markdown={withLiteralBareMarkers(text, true)}
             userMessage
             contextClipboardFragment={contextClipboardFragment}
             skills={props.skills}

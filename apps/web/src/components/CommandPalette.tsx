@@ -141,6 +141,7 @@ import { composerPromptLink, copyPromptLink } from "./promptLinks/copyPromptLink
 import { updateClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
+import { closeMobileSidebar } from "../mobileSidebar";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
 import { projectEnvironment } from "../state/projects";
@@ -447,7 +448,12 @@ function OpenCommandPaletteDialog(props: {
   const gt = useGT();
   const messages = useMessages();
   const router = useRouter();
-  const navigate = useNavigate();
+  const routerNavigate = useNavigate();
+  // Every page a command opens would otherwise load under the narrow-window sidebar.
+  const navigate: typeof routerNavigate = (options) => {
+    closeMobileSidebar();
+    return routerNavigate(options);
+  };
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
@@ -532,8 +538,18 @@ function OpenCommandPaletteDialog(props: {
   const updateProject = useOrchestrationCommand(projectEnvironment.update, {
     label: "project unarchive",
   });
-  const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread } = useScratchProject();
-  const startTriage = useStartTriage();
+  const {
+    scratchEnvironmentId,
+    scratchWorkspaceRootFor,
+    startScratchThread: openScratchThread,
+  } = useScratchProject();
+  const startScratchThread = async (environmentId: EnvironmentId) => {
+    if (await openScratchThread(environmentId)) closeMobileSidebar();
+  };
+  const openTriage = useStartTriage();
+  const startTriage = async (environmentId: EnvironmentId) => {
+    if (await openTriage(environmentId)) closeMobileSidebar();
+  };
   const lookupRepository = useAtomQueryRunner(sourceControlEnvironment.repository, {
     reportFailure: false,
   });
@@ -553,8 +569,18 @@ function OpenCommandPaletteDialog(props: {
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
-  const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
-    useHandleNewThread();
+  const {
+    activeDraftThread,
+    activeThread,
+    defaultProjectRef,
+    handleNewThread: openNewThread,
+  } = useHandleNewThread();
+  const handleNewThread: typeof openNewThread = async (...args) => {
+    const opened = await openNewThread(...args);
+    // An empty draft that is already open is reused without a navigation.
+    if (opened) closeMobileSidebar();
+    return opened;
+  };
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
   const anyEnvironmentStartsClean = environments.some(
@@ -1732,6 +1758,7 @@ function OpenCommandPaletteDialog(props: {
       icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "chat.find",
       run: async () => {
+        closeMobileSidebar();
         openThreadFind(activeThreadKey);
       },
     });
@@ -1747,6 +1774,7 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "preview.find",
       shortcutContext: { previewFocus: true },
       run: async () => {
+        closeMobileSidebar();
         dispatchPreviewAction("find");
       },
     });
@@ -1862,6 +1890,7 @@ function OpenCommandPaletteDialog(props: {
         !activeThread.issues?.length,
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
+        closeMobileSidebar();
         useRightPanelStore.getState().open(threadRef, "pull-requests");
       },
     });
@@ -1881,6 +1910,7 @@ function OpenCommandPaletteDialog(props: {
       disabled: !hasSubagents,
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
+        closeMobileSidebar();
         useRightPanelStore.getState().open(threadRef, "subagents");
       },
     });
@@ -3430,8 +3460,10 @@ function OpenCommandPaletteDialog(props: {
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
-      if (supportsThreadFind) openThreadFind(activeThreadKey);
-      else
+      if (supportsThreadFind) {
+        closeMobileSidebar();
+        openThreadFind(activeThreadKey);
+      } else
         toastManager.add({
           id: "thread-find-unavailable",
           title: gt`Thread search is unavailable on this server.`,
